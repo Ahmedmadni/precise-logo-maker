@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {composeGlyphTiers,tierSelectionFits,type TierOptions} from "./tieredComposition";
 import type {LetteringItem} from "./model";
+import {decorationBounds} from "./decorationPlacement";
 const glyph=(id:string,x:number,y=0,groupId?:string):LetteringItem=>({id,kind:"outline",x,y,size:100,unitsPerEm:100,rotation:0,color:"#000",pathData:"M 0 0 L 10 0 L 10 10 L 0 10 Z",groupId});
 const options:TierOptions={rows:2,style:"balanced",horizontalGap:4,verticalGap:5,stagger:10};
 describe("tiered composition",()=>{
@@ -59,5 +60,29 @@ describe("tier layout reading order and safe application",()=>{
     const a=glyph("a",100,100);
     expect(tierSelectionFits([a],[],{width:200,height:200})).toBe(false);
     expect(tierSelectionFits([a],["a"],{width:NaN,height:200})).toBe(false);
+  });
+});
+
+
+describe("stroke-aware tier spacing",()=>{
+  it("preserves horizontal and vertical clearance between thick outlines",()=>{
+    const items=[{...glyph("a",120,50),weight:6},{...glyph("b",80,50),weight:4},{...glyph("c",40,50),weight:5}];
+    const r=composeGlyphTiers(items,items.map(i=>i.id),options);
+    if(!r.ok)throw Error(r.reason);
+    const a=decorationBounds(r.items[0]!,r.items)!;
+    const b=decorationBounds(r.items[1]!,r.items)!;
+    const c=decorationBounds(r.items[2]!,r.items)!;
+    expect(a.minX-b.maxX).toBeCloseTo(options.horizontalGap,8);
+    expect(c.minY-Math.max(a.maxY,b.maxY)).toBeCloseTo(options.verticalGap,8);
+    expect(r.items.map(i=>i.weight)).toEqual([6,4,5]);
+  });
+  it("is stable when reapplied to a balanced composition with unequal stroke thickness",()=>{
+    const items=[{...glyph("a",120,50),weight:6},{...glyph("b",80,50),weight:4},{...glyph("c",40,50),weight:5}];
+    const ids=items.map(i=>i.id);
+    const r=composeGlyphTiers(items,ids,options);
+    if(!r.ok)throw Error(r.reason);
+    const again=composeGlyphTiers(r.items,ids,options);
+    if(!again.ok)throw Error(again.reason);
+    expect(again.changed).toBe(false);
   });
 });
