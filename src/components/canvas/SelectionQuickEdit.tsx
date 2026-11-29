@@ -1,4 +1,4 @@
-import { Check, PencilRuler, SlidersHorizontal, Waypoints } from "lucide-react";
+import { Check, PencilRuler, SlidersHorizontal, Sparkles, Waypoints } from "lucide-react";
 import { useStudio } from "../../store/studioStore";
 
 export function SelectionQuickEdit({ panelOpen, openPanel }: { panelOpen: boolean; openPanel: () => void }) {
@@ -33,6 +33,12 @@ export function SelectionQuickEdit({ panelOpen, openPanel }: { panelOpen: boolea
     setInspectorTab("joins");
     setEditJoins(true);
   };
+  const openComposition = () => {
+    if (!canJoin) return;
+    setSection("edit");
+    setInspectorTab("composition");
+    openPanel();
+  };
   const buttonStyle = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-2 text-[11px] font-semibold text-foreground active:bg-primary/15";
   return (
     <div dir="rtl" role="group" aria-label="أدوات سريعة للعنصر المحدد"
@@ -63,6 +69,12 @@ export function SelectionQuickEdit({ panelOpen, openPanel }: { panelOpen: boolea
             <button type="button" onClick={openJoins}
               aria-label="فتح تحرير نقاط وصل الحروف على الرسم" className={buttonStyle}>
               <Waypoints className="h-4 w-4" aria-hidden /> الوصلات
+            </button>
+          )}
+          {canJoin && (
+            <button type="button" onClick={openComposition}
+              aria-label="فتح أدوات التكوين الخطاطي" className={buttonStyle}>
+              <Sparkles className="h-4 w-4" aria-hidden /> التكوين
             </button>
           )}
           <button type="button" onClick={detailed}
