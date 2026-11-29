@@ -219,3 +219,41 @@ describe("library variant identity", () => {
     expect(combineGlyphLibrary([a],[b])).toEqual([a]);
   });
 });
+
+
+describe("library replacement metadata", () => {
+  it("clears stale join anchors, contour roles and node selection without modifying neighboring glyphs", () => {
+    const previous=useStudio.getState();
+    const letter: LetteringItem={...glyph(),joinAnchors:{entry:{x:10,y:20},exit:{x:210,y:20}},contourRoles:{"0":"head","1":"counter"}};
+    const neighbor=glyph("neighbor","المدني",3);
+    const replacement=makeGlyphLibraryEntry({...glyph(),pathData:"M0 0 L100 0 L100 80 Z"},"بديل")!;
+    try {
+      useStudio.setState({doc:{...emptyDoc([letter,neighbor]),glyphLibrary:[replacement]},past:[],future:[],
+        selectedLetteringId:letter.id,selectedGlyphNodeId:5,selectedContourIndex:1,letteringPreview:null});
+      expect(useStudio.getState().applyGlyphVariant(replacement.id,letter.id).ok).toBe(true);
+      const state=useStudio.getState();
+      expect(state.doc.lettering?.[0]?.pathData).toBe(replacement.pathData);
+      expect(state.doc.lettering?.[0]?.joinAnchors).toEqual({});
+      expect(state.doc.lettering?.[0]?.contourRoles).toEqual({});
+      expect(state.doc.lettering?.[1]).toEqual(neighbor);
+      expect(state.selectedGlyphNodeId).toBeNull();
+      expect(state.selectedContourIndex).toBeNull();
+      state.undo();
+      expect(useStudio.getState().doc.lettering?.[0]).toEqual(letter);
+    } finally {useStudio.setState(previous,true);}
+  });
+  it("copies only the replacement's anchors and roles while retaining position and appearance",()=>{
+    const previous=useStudio.getState();
+    const letter: LetteringItem={...glyph(),joinAnchors:{entry:{x:1,y:2},exit:{x:3,y:4}},contourRoles:{"0":"body","1":"counter"},rotation:15,weight:2};
+    const replacement=makeGlyphLibraryEntry({...glyph(),joinAnchors:{entry:{x:20,y:30}},contourRoles:{"0":"tail"}},"بديل")!;
+    try {
+      useStudio.setState({doc:{...emptyDoc([letter]),glyphLibrary:[replacement]},past:[],future:[],letteringPreview:null});
+      expect(useStudio.getState().applyGlyphVariant(replacement.id,letter.id).ok).toBe(true);
+      const result=useStudio.getState().doc.lettering?.[0];
+      expect(result?.joinAnchors).toEqual({entry:{x:20,y:30}});
+      expect(result?.contourRoles).toEqual({"0":"tail"});
+      expect(result?.joinAnchors?.entry).not.toBe(replacement.joinAnchors?.entry);
+      expect(result).toMatchObject({id:letter.id,x:letter.x,y:letter.y,rotation:15,weight:2});
+    } finally {useStudio.setState(previous,true);}
+  });
+});
