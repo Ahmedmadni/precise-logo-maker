@@ -12,6 +12,22 @@ function strokeAwareGlyphBounds(item:LetteringItem,items:LetteringItem[]){
   return [b.minX,b.minY,width,height].every(Number.isFinite)&&width>=0&&height>=0
     ?{x:b.minX,y:b.minY,width,height}:null;
 }
+// Positive spacing reserves clearance for visible attached marks. Keep
+// the original glyph center for reading order and preserve intentional
+// negative spacing and body alignment semantics.
+function spacingGlyphBounds(item:LetteringItem,items:LetteringItem[]){
+  const body=strokeAwareGlyphBounds(item,items);
+  if(!body)return null;
+  let x=body.x,y=body.y,right=x+body.width,bottom=y+body.height;
+  for(const mark of items){
+    if(mark.hidden||mark.kind!=="haraka"||mark.attachedToGlyphId!==item.id)continue;
+    const b=decorationBounds(mark,items);
+    if(!b||![b.minX,b.minY,b.maxX,b.maxY].every(Number.isFinite))return null;
+    x=Math.min(x,b.minX);y=Math.min(y,b.minY);
+    right=Math.max(right,b.maxX);bottom=Math.max(bottom,b.maxY);
+  }
+  return {x,y,width:right-x,height:bottom-y};
+}
 import {isValidRibbon} from "./ribbonJoin";
 import {lassoNodeIndices} from "../editor/lassoSelection";
 
@@ -97,12 +113,13 @@ export function arrangeGlyphSelection(items:LetteringItem[],ids:readonly string[
   const targets=items.filter(i=>selected.has(i.id)&&!i.hidden&&i.kind==="outline");
   if(targets.length!==selected.size)return {ok:false,reason:"selection"};
   const rows=targets.map(i=>{
-    const b=strokeAwareGlyphBounds(i,items);
-    return b?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height}:null;
+    const body=strokeAwareGlyphBounds(i,items);
+    const b=mode==="distribute"?spacingGlyphBounds(i,items):body;
+    return b&&body?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height,order:body[axis],bodyExtent:axis==="x"?body.width:body.height}:null;
   });
   if(rows.some(r=>!r||!Number.isFinite(r.min)||!Number.isFinite(r.extent)||r.extent<0))return {ok:false,reason:"invalid"};
-  const sorted=rows.filter((r):r is NonNullable<typeof r>=>!!r).sort((a,b)=>a.min-b.min||a.extent-b.extent||a.id.localeCompare(b.id));
-  const low=sorted[0]!.min,high=Math.max(...sorted.map(r=>r.min+r.extent));
+  const sorted=rows.filter((r):r is NonNullable<typeof r>=>!!r).sort((a,b)=>a.order-b.order||a.bodyExtent-b.bodyExtent||a.id.localeCompare(b.id));
+  const low=Math.min(...sorted.map(r=>r.min)),high=Math.max(...sorted.map(r=>r.min+r.extent));
   const offsets=new Map<string,number>();
   let gap:number|null=null,cursor=low;
   if(mode==="distribute"){
@@ -154,12 +171,13 @@ export function spaceGlyphSelection(items:LetteringItem[],ids:readonly string[],
   if(selected.size<2||selected.size>400)return {ok:false,reason:"selection"};
   if((axis!=="x"&&axis!=="y")||!Number.isFinite(gap)||Math.abs(gap)>10000)return {ok:false,reason:"invalid"};
   const rows=items.filter(i=>selected.has(i.id)&&i.kind==="outline"&&!i.hidden).map(i=>{
-    const b=strokeAwareGlyphBounds(i,items);
-    return b?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height}:null;
+    const body=strokeAwareGlyphBounds(i,items);
+    const b=gap>=0?spacingGlyphBounds(i,items):body;
+    return b&&body?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height,order:body[axis]+(axis==="x"?body.width:body.height)/2}:null;
   });
   if(rows.length!==selected.size)return {ok:false,reason:"selection"};
   if(rows.some(r=>!r||!Number.isFinite(r.min)||!Number.isFinite(r.extent)||r.extent<=0))return {ok:false,reason:"invalid"};
-  const sorted=rows.filter((r):r is NonNullable<typeof r>=>!!r).sort((a,b)=>a.min+a.extent/2-b.min-b.extent/2||a.id.localeCompare(b.id));
+  const sorted=rows.filter((r):r is NonNullable<typeof r>=>!!r).sort((a,b)=>a.order-b.order||a.id.localeCompare(b.id));
   const low=Math.min(...sorted.map(r=>r.min)),high=Math.max(...sorted.map(r=>r.min+r.extent));
   // Require advancing starts and ends, so negative spacing cannot swallow
   // or reverse a neighboring glyph in the chosen order.
