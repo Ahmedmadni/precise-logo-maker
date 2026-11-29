@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from "react";
-import { BookmarkPlus, Download, FileUp, LibraryBig, Plus, Search, Trash2 } from "lucide-react";
+import { BookmarkPlus, Download, FileUp, LibraryBig, Plus, Search, Trash2, Maximize2, X } from "lucide-react";
 import {
   canReplaceWithLibraryEntry, parseGlyphLibrary, serializeGlyphLibrary, searchGlyphLibrary, GLYPH_LIBRARY_LIMIT, organizeGlyphLibrary, type GlyphLibrarySort,
   type GlyphLibraryEntry,
 } from "../../calligraphy/glyphLibrary";
-import { letteringGroupBounds } from "../../calligraphy/morph";
+import { alternatePreviewViewBox } from "../../calligraphy/alternatePreview";
 import type { LetteringItem } from "../../calligraphy/model";
 import { LetteringGlyph } from "../canvas/LetteringGlyph";
 import { useStudio } from "../../store/studioStore";
@@ -13,10 +13,10 @@ const EMPTY_ENTRIES: GlyphLibraryEntry[] = [];
 const button = "flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-semibold hover:bg-accent disabled:opacity-40";
 const field = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-sm";
 
-function GlyphThumbnail({ entry }: { entry: GlyphLibraryEntry }) {
+function GlyphThumbnail({ entry, large = false, contrast = false }: { entry: GlyphLibraryEntry; large?: boolean; contrast?: boolean }) {
   const item: LetteringItem = useMemo(() => ({
     id: entry.id, kind: "outline" as const, x: 0, y: 0,
-    size: entry.savedSize, color: entry.appearance?.color ?? "#d1a95e",
+    size: entry.savedSize, color: contrast ? "currentColor" : entry.appearance?.color ?? "#d1a95e",
     rotation: entry.appearance?.rotation ?? 0,
     scaleX: entry.appearance?.scaleX ?? 1,
     scaleY: entry.appearance?.scaleY ?? 1,
@@ -25,17 +25,12 @@ function GlyphThumbnail({ entry }: { entry: GlyphLibraryEntry }) {
     weight: entry.appearance?.weight ?? 0,
     fillRule: entry.fillRule ?? "nonzero",
     pathData: entry.pathData, unitsPerEm: entry.unitsPerEm,
-  }), [entry]);
-  const viewBox = useMemo(() => {
-    const bounds = letteringGroupBounds([item]);
-    if (!bounds) return "0 0 100 100";
-    const padding = Math.max(12, (bounds.width + bounds.height) * 0.04);
-    return `${bounds.x - padding} ${bounds.y - padding} ${Math.max(20, bounds.width + padding * 2)} ${Math.max(20, bounds.height + padding * 2)}`;
-  }, [item]);
+  }), [entry, contrast]);
+  const viewBox = useMemo(() => alternatePreviewViewBox([item]), [item]);
   return (
     <svg role="img" aria-label={`معاينة فيكتور: ${entry.name}`}
       viewBox={viewBox} preserveAspectRatio="xMidYMid meet"
-      className="h-20 w-full rounded-lg bg-background/80">
+      className={`${large ? "h-48" : "h-20"} w-full rounded-lg bg-background/80 text-foreground`}>
       <LetteringGlyph item={item} selected={false} />
     </svg>
   );
@@ -61,6 +56,9 @@ export function GlyphLibraryPanel() {
   const [importing, setImporting] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [compatibleOnly, setCompatibleOnly] = useState(false);
+  const [previewId, setPreviewId] = useState<string|null>(null);
+  const [previewContrast, setPreviewContrast] = useState(true);
+  const previewEntry = entries.find(e => e.id === previewId);
   const [fontFilter, setFontFilter] = useState("all");
   const [sort, setSort] = useState<GlyphLibrarySort>("original");
   const fonts = useMemo(() => [...new Set(entries.flatMap(e => e.sourceFont ? [e.sourceFont] : []))].sort(), [entries]);
@@ -206,12 +204,29 @@ export function GlyphLibraryPanel() {
       {entries.length > 0 && filtered.length === 0 && <p className="text-xs text-muted-foreground">
         {compatibleOnly ? "لا توجد مقاطع متوافقة مع التحديد والبحث الحاليين." : "لا توجد أشكال مطابقة للبحث والتصفية."}
       </p>}
+      {previewEntry && (
+        <section className="space-y-2 rounded-xl border border-primary/40 bg-card p-2" aria-label="معاينة مكبرة للشكل">
+          <header className="flex items-center justify-between gap-2">
+            <h4 className="min-w-0 break-words text-xs font-semibold">{previewEntry.name}</h4>
+            <button type="button" aria-label="إغلاق المعاينة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border" onClick={() => setPreviewId(null)}><X className="h-4 w-4" aria-hidden /></button>
+          </header>
+          <GlyphThumbnail entry={previewEntry} large contrast={previewContrast} />
+          <label className="flex min-h-11 items-center gap-2 text-xs">
+            <input type="checkbox" checked={previewContrast} onChange={e => setPreviewContrast(e.target.checked)} className="h-5 w-5 accent-[var(--color-primary)]" />
+            عرض بتباين واضح
+          </label>
+          <p className="break-words text-[11px] text-muted-foreground">{previewEntry.sourceFont ?? "بدون خط محدد"} · {previewEntry.savedSize} px</p>
+        </section>
+      )}
       {visible.length > 0 && <div className="grid grid-cols-2 gap-2">
         {visible.map((entry) => {
           const compatible = canReplaceWithLibraryEntry(selected, entry);
           return (
             <article key={entry.id} className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-2">
-              <GlyphThumbnail entry={entry} />
+              <button type="button" aria-label={`تكبير معاينة ${entry.name}`} aria-pressed={previewId === entry.id} className="relative block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-primary" onClick={() => {setPreviewId(previewId === entry.id ? null : entry.id);}}>
+                <GlyphThumbnail entry={entry} />
+                <Maximize2 className="absolute end-1 top-1 h-4 w-4 rounded bg-card p-0.5 text-foreground" aria-hidden />
+              </button>
               <h4 className="truncate text-xs font-semibold" title={entry.name}>{entry.name}</h4>
               <p className="truncate text-[10px] text-muted-foreground" title={entry.sourceText}>
                 {entry.sourceText ?? "عنصر مستقل"}{entry.glyphIndex === undefined ? "" : ` · مقطع ${entry.glyphIndex + 1}`}
@@ -229,6 +244,7 @@ export function GlyphLibraryPanel() {
                 title="يمكن التراجع عن الحذف من سجل التعديلات"
                 onClick={() => {
                   remove(entry.id);
+                  if(previewId===entry.id)setPreviewId(null);
                   setMessage("حُذف الشكل من المكتبة. يمكن التراجع عن التغيير.");
                 }}>
                 <Trash2 className="h-3.5 w-3.5" /> حذف
