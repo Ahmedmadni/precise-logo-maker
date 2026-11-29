@@ -7,7 +7,7 @@ import { analyzeRibbonSafety } from "./ribbonSafety";
 type Point = { x: number; y: number };
 type Ring = { points: Point[]; area: number; bbox: [number, number, number, number]; parent: number; winding: number; depth: number };
 const { union, difference, intersection, xor } = polygonClipping;
-const CURVE_TOLERANCE = 0.55; // artboard pixels; output is outlined polylines, not original Bézier controls.
+const CURVE_TOLERANCE = 0.25; // artboard pixels; output is outlined polylines, not original Bézier controls.
 const MAX_POINTS = 18000;
 const MAX_CONTOURS = 100;
 const format = (n: number) => Number(n.toFixed(3)).toString();
@@ -27,9 +27,13 @@ const pointSegmentDistance = (p: Point,a: Point,b: Point) => {
 /** Recursive de Casteljau subdivision bounds curve error in artboard pixels. */
 function flattenBezier(points: Point[], add: (point: Point)=>void, depth=0): void {
   const first=points[0]!,last=points.at(-1)!;
-  if(depth>=10 || points.slice(1,-1).every(p=>pointSegmentDistance(p,first,last)<=CURVE_TOLERANCE)){
+  if(!points.every(safe))throw Error("Invalid curve coordinate");
+  if(points.slice(1,-1).every(p=>pointSegmentDistance(p,first,last)<=CURVE_TOLERANCE)){
     add(last);return;
   }
+  // Never silently accept an approximation outside the advertised tolerance.
+  // The per-outline vertex budget in flattenSvg still bounds total work.
+  if(depth>=20)throw Error("Curve approximation exceeds tolerance");
   const left=[first],right=[last];
   let level=points;
   while(level.length>1){
