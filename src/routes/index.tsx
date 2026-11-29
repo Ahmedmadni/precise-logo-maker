@@ -72,7 +72,7 @@ function StudioPage() {
       <ClientOnly fallback={null}>
         <LanguageSync />
       </ClientOnly>
-      <StudioHeader />
+      <StudioHeader onProjectOpened={(hasKelk) => { if (hasKelk) openProperties(); }} />
       <ClientOnly fallback={null}><AutosaveStatus /></ClientOnly>
       <div className="flex min-h-0 flex-1">
         <div className="hidden min-h-0 shrink-0 [@media(min-width:900px)_and_(orientation:landscape)]:flex min-[1200px]:flex flex-col border-e border-border">

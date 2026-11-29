@@ -19,10 +19,11 @@ const action = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 tex
 const borderButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary";
 
 export function StudioHeaderOffline({
-  appearance = "dark", onAppearanceChange,
+  appearance = "dark", onAppearanceChange, onProjectOpened,
 }: {
   appearance?: StudioAppearance;
   onAppearanceChange?: (value: StudioAppearance) => void;
+  onProjectOpened?: (hasKelkGlyph: boolean) => void;
 } = {}) {
   const doc = useStudio((s) => s.doc);
   const view = useStudio((s) => s.view);
@@ -70,6 +71,7 @@ export function StudioHeaderOffline({
       if (!parsed) throw new Error(tr("ملف المشروع غير صالح.", "Invalid project file."));
       loadDocument(parsed, `Open ${file.name}`);
       close();
+      onProjectOpened?.(useStudio.getState().glyphInspectorTab === "composition");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر فتح الملف"); }
   };
   const loadImage = async (file?: File) => {
@@ -144,7 +146,11 @@ export function StudioHeaderOffline({
     setBusy(true); setError("");
     try {
       const parsed = await openAndroidProject();
-      if (parsed) { loadDocument(parsed, "Open Android .logo"); close(); }
+      if (parsed) {
+        loadDocument(parsed, "Open Android .logo");
+        close();
+        onProjectOpened?.(useStudio.getState().glyphInspectorTab === "composition");
+      }
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("تعذر فتح المشروع", "Project open failed")); }
     finally { setBusy(false); }
   };

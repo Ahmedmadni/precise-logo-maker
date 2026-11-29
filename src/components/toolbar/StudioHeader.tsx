@@ -16,7 +16,7 @@ type Menu = "file" | "view" | "export" | null;
 const action = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent";
 const borderButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary";
 
-export function StudioHeader() {
+export function StudioHeader({ onProjectOpened }: { onProjectOpened?: (hasKelkGlyph: boolean) => void } = {}) {
   const doc = useStudio((s) => s.doc);
   const view = useStudio((s) => s.view);
   const setView = useStudio((s) => s.setView);
@@ -62,6 +62,7 @@ export function StudioHeader() {
       if (!parsed) throw new Error(tr("ملف المشروع غير صالح.", "Invalid project file."));
       loadDocument(parsed, `Open ${file.name}`);
       close();
+      onProjectOpened?.(useStudio.getState().glyphInspectorTab === "composition");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر فتح الملف"); }
   };
   const loadImage = async (file?: File) => {

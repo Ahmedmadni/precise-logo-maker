@@ -98,6 +98,18 @@ describe("shared desktop and Android Arabic inspector navigation",()=>{
     }finally{useStudio.setState(previous,true);}
   });
 
+  it("opens the Kelk composition tab automatically when a logo with calligraphy glyphs is opened",()=>{
+    const previous=useStudio.getState();
+    try{
+      useStudio.setState({selectedLetteringId:null,workspaceSection:"text",glyphInspectorTab:"basic"});
+      useStudio.getState().loadDocument(doc,"Open calligraphy logo");
+      const after=useStudio.getState();
+      expect(after.selectedLetteringId).toBe(first.id);
+      expect(after.workspaceSection).toBe("edit");
+      expect(after.glyphInspectorTab).toBe("composition");
+    }finally{useStudio.setState(previous,true);}
+  });
+
   it("supports a direct Android nodes/joins shortcut after changing workspaces",()=>{
     const previous=useStudio.getState();
     try{

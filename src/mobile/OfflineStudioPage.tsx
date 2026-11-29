@@ -54,7 +54,11 @@ export function OfflineStudioPage() {
       <ClientOnly fallback={null}>
         <LanguageSync />
       </ClientOnly>
-      <StudioHeaderOffline appearance={appearance} onAppearanceChange={setAppearance} />
+      <StudioHeaderOffline
+        appearance={appearance}
+        onAppearanceChange={setAppearance}
+        onProjectOpened={(hasKelk) => { if (hasKelk) openProperties(); }}
+      />
       <ClientOnly fallback={null}><AutosaveStatus /></ClientOnly>
       {/* At desktop sizes the inspector docks beside—not above—the canvas. */}
       <div className="flex min-h-0 flex-1">

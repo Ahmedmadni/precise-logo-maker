@@ -1379,6 +1379,9 @@ export const useStudio = create<StudioState>()((set, get) => {
     loadDocument: (next, label = "Open project") => {
       const { doc, past, historyLog } = get();
       const retained=trimUndo([...past,{label,state:doc}],next);
+      const firstKelkGlyph = (next.lettering ?? []).find(
+        (item) => item.kind === "outline" && !!item.pathData && !item.catalogShapeId && !item.hidden,
+      );
       set({
         ...resetHistoryInteraction(),
         doc: next,
@@ -1386,10 +1389,11 @@ export const useStudio = create<StudioState>()((set, get) => {
         future: [],
         historyLog: [...historyLog,label].slice(-(retained.length+1)),
         selection: [],
-        selectedLetteringId: null,
+        selectedLetteringId: firstKelkGlyph?.id ?? null,
         selectedGlyphNodeId: null,
         selectedContourIndex: null,
-        glyphInspectorTab: "basic",
+        glyphInspectorTab: firstKelkGlyph ? "composition" : "basic",
+        ...(firstKelkGlyph ? { workspaceSection: "edit" as const } : {}),
         controlLinkMode: "free",
         editGlyphNodes: false,
         editGlyphContours: false,
