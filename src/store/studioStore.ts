@@ -232,6 +232,7 @@ export interface StudioState {
   applyGlyphVariant: (variantId: string, glyphId: string) => { ok: boolean; reason?: string };
   insertGlyphVariant: (variantId: string) => { ok: boolean; reason?: string };
   importGlyphVariants: (entries: GlyphLibraryEntry[]) => { ok: boolean; reason?: string };
+  renameGlyphVariant: (variantId: string, name: string) => { ok: boolean; reason?: string };
   removeGlyphVariant: (variantId: string) => void;
   moveLetteringGroup: (groupId: string, dx: number, dy: number) => void;
   duplicateLettering: (id: string) => void;
@@ -659,6 +660,18 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (merged.length === (doc.glyphLibrary ?? []).length)
         return { ok: false, reason: "كل الأشكال المستوردة موجودة بالفعل." };
       commit("Import custom glyph library", (previous) => ({ ...previous, glyphLibrary: merged }));
+      return { ok: true };
+    },
+    renameGlyphVariant: (variantId, name) => {
+      const entries = get().doc.glyphLibrary ?? [];
+      const current = entries.find(item => item.id === variantId);
+      if (!current) return { ok: false, reason: "لم نعثر على هذا الشكل في المكتبة." };
+      const label = name.trim();
+      if (!label || label.length > 80) return { ok: false, reason: "اكتب اسمًا من حرف واحد إلى 80 حرفًا." };
+      if (label === current.name) return { ok: true };
+      const next = entries.map(item => item.id === variantId ? { ...item, name: label } : item);
+      if (!combineGlyphLibrary(next, [])) return { ok: false, reason: "تتجاوز المكتبة الحد المسموح أو تحتوي على بيانات غير صالحة." };
+      commit("Rename custom glyph preset", doc => ({ ...doc, glyphLibrary: next }));
       return { ok: true };
     },
     removeGlyphVariant: (variantId) => {
