@@ -77,7 +77,7 @@ export function ToolRail({
       dir="rtl"
       className={cn(
         "flex h-full shrink-0 flex-col items-center overflow-y-auto overscroll-contain border-s border-border bg-card py-1.5 select-none [scrollbar-width:none]",
-        twoColumns ? "w-[6.25rem] px-1.5" : "w-[3.25rem] px-1",
+        twoColumns ? "w-[6.75rem] px-1.5" : "w-[3.25rem] px-1",
       )}
     >
       <button
@@ -118,6 +118,7 @@ export function ToolRail({
                   aria-pressed={active}
                   className={cn(
                     "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-primary",
+                    twoColumns && "justify-self-center",
                     active
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:bg-accent hover:text-foreground",
