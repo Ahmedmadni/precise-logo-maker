@@ -227,3 +227,21 @@ export function parseGlyphLibrary(raw: string): GlyphLibraryEntry[] | null {
     return combineGlyphLibrary([], file.entries) ? file.entries as GlyphLibraryEntry[] : null;
   } catch { return null; }
 }
+
+
+/** Search normalization is for discovery only, never replacement eligibility. */
+export function normalizeLibrarySearch(value: string): string {
+  return value.normalize("NFKC").toLowerCase()
+    .replace(/[\u0610-\u061a\u064b-\u065f\u0670\u06d6-\u06ed\u0640]/g, "")
+    .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي")
+    .replace(/\s+/g, " ").trim();
+}
+export function searchGlyphLibrary(entries: GlyphLibraryEntry[], query: string,
+  selected: LetteringItem | undefined, compatibleOnly = false): GlyphLibraryEntry[] {
+  const terms = normalizeLibrarySearch(query).split(" ").filter(Boolean);
+  return entries.filter(entry => {
+    if (compatibleOnly && !canReplaceWithLibraryEntry(selected, entry)) return false;
+    const haystack = normalizeLibrarySearch([entry.name, entry.sourceText ?? "", entry.sourceFont ?? ""].join(" "));
+    return terms.every(term => haystack.includes(term));
+  });
+}

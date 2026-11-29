@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { BookmarkPlus, Download, FileUp, LibraryBig, Plus, Search, Trash2 } from "lucide-react";
 import {
-  canReplaceWithLibraryEntry, parseGlyphLibrary, serializeGlyphLibrary,
+  canReplaceWithLibraryEntry, parseGlyphLibrary, serializeGlyphLibrary, searchGlyphLibrary, GLYPH_LIBRARY_LIMIT,
   type GlyphLibraryEntry,
 } from "../../calligraphy/glyphLibrary";
 import { letteringGroupBounds } from "../../calligraphy/morph";
@@ -60,13 +60,12 @@ export function GlyphLibraryPanel() {
   const [message, setMessage] = useState("");
   const [importing, setImporting] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [compatibleOnly, setCompatibleOnly] = useState(false);
 
   const suggestion = selected?.kind === "outline"
     ? `${selected.sourceText ?? "شكل عربي"} — جزء ${(selected.glyphIndex ?? 0) + 1}`
     : "اسم الشكل المحفوظ";
-  const filtered = entries.filter((e) => (
-    e.name + " " + (e.sourceText ?? "") + " " + (e.sourceFont ?? "")
-  ).toLowerCase().includes(query.trim().toLowerCase()));
+  const filtered = useMemo(() => searchGlyphLibrary(entries, query, selected, compatibleOnly), [entries, query, selected, compatibleOnly]);
   const visible = expanded ? filtered : filtered.slice(0, 16);
   const saveCurrent = () => {
     if (!selectedId) return;
@@ -116,7 +115,7 @@ export function GlyphLibraryPanel() {
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <LibraryBig className="h-4 w-4 text-primary" /> مكتبة مقاطع الفيكتور
         </h3>
-        <span className="text-[11px] tabular-nums text-muted-foreground">{entries.length}/80</span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">{entries.length}/{GLYPH_LIBRARY_LIMIT}</span>
       </header>
       <p className="text-xs leading-5 text-muted-foreground">
         احفظ الحروف والمقاطع التي شكّلتها يدويًا لإعادة استخدامها. تحفظ المكتبة داخل ملف
@@ -154,9 +153,20 @@ export function GlyphLibraryPanel() {
         <label className="relative block">
           <span className="sr-only">البحث داخل مكتبة الحروف</span>
           <Search className="pointer-events-none absolute right-3 top-3.5 h-4 w-4 text-muted-foreground" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-            className={field + " pe-9"} placeholder="ابحث باسم المقطع أو الكلمة..." />
+          <input type="search" value={query} onChange={(e) => { setQuery(e.target.value); setExpanded(false); }}
+            className={field + " ps-9"} placeholder="ابحث باسم المقطع أو الكلمة..." />
         </label>
+      )}
+      {entries.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex min-h-11 items-center gap-2 text-xs">
+            <input type="checkbox" checked={compatibleOnly}
+              className="h-5 w-5 accent-[var(--color-primary)]"
+              onChange={(e) => { setCompatibleOnly(e.target.checked); setExpanded(false); }} />
+            المقاطع المتوافقة فقط
+          </label>
+          <span role="status" className="text-[11px] tabular-nums text-muted-foreground">{filtered.length} من {entries.length}</span>
+        </div>
       )}
       {entries.length === 0 && (
         <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
@@ -164,7 +174,7 @@ export function GlyphLibraryPanel() {
         </p>
       )}
       {entries.length > 0 && filtered.length === 0 && <p className="text-xs text-muted-foreground">
-        لا توجد أشكال مطابقة للبحث.
+        {compatibleOnly ? "لا توجد مقاطع متوافقة مع التحديد والبحث الحاليين." : "لا توجد أشكال مطابقة للبحث."}
       </p>}
       {visible.length > 0 && <div className="grid grid-cols-2 gap-2">
         {visible.map((entry) => {
