@@ -106,3 +106,25 @@ describe("exact bounds of curved decorations",()=>{
     expect(b.maxY).toBeCloseTo(150,8);
   });
 });
+
+
+describe("edge-aware ornament placement",()=>{
+  const ornament:LetteringItem={...mark,id:"o",kind:"ornament",ornament:"diamond",attachedToGlyphId:undefined,x:113,y:97,size:10};
+  it("retains an already valid position rather than forcing a grid step",()=>{
+    const r=suggestDecorationPositions([ornament],"o",board,4);
+    if(!r.ok)throw Error(r.reason);
+    expect(r.options[0]).toEqual({x:113,y:97,distance:0});
+  });
+  it("finds a narrow opening between obstacle edges missed by a uniform grid",()=>{
+    const local=decorationBounds({...ornament,x:0,y:0},[ornament])!;
+    const x=143,y=157;
+    const l=x+local.minX-4,r=x+local.maxX+4;
+    const t=y+local.minY-4,b=y+local.maxY+4;
+    const obstacles=[{minX:0,minY:0,maxX:l,maxY:300},{minX:r,minY:0,maxX:300,maxY:300},
+      {minX:l,minY:0,maxX:r,maxY:t},{minX:l,minY:b,maxX:r,maxY:300}];
+    const result=suggestDecorationPositions([ornament],"o",board,4,obstacles);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.options[0]!.x).toBeCloseTo(x,8);
+    expect(result.options[0]!.y).toBeCloseTo(y,8);
+  });
+});
