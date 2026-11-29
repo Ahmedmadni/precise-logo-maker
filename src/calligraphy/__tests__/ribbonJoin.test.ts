@@ -370,3 +370,40 @@ describe("ribbon vector coordinate precision",()=>{
     expect(letteringSvg(bridge,[a,b])).toContain(after);
   });
 });
+
+
+describe("ribbon cap tangent alignment",()=>{
+  it("aligns both cubic edges at both caps with their configured tangent directions",()=>{
+    const base=createRibbonLink(source,target)!;
+    const spec={...base.ribbon!,startAngle:32,endAngle:-24,curvature:0.22,startWidth:8,endWidth:24};
+    const bridge={...base,ribbon:spec};
+    const steps=ribbonRenderSteps(spec);
+    const samples=sampleRibbon(bridge,[source,target],steps)!;
+    const path=buildRibbonPath(bridge,[source,target])!;
+    const tokens=path.split(/\s+/);
+    const first=tokens.indexOf("C"), middle=tokens.indexOf("L");
+    const last=middle-7, reverseFirst=middle+3, reverseLast=tokens.length-8;
+    const point=(i:number)=>({x:Number(tokens[i]),y:Number(tokens[i+1])});
+    const assertParallel=(a:{x:number;y:number},b:{x:number;y:number},normal:{x:number;y:number})=>{
+      const dx=b.x-a.x,dy=b.y-a.y;
+      expect(Math.hypot(dx,dy)).toBeGreaterThan(0.00001);
+      expect(dx*normal.x+dy*normal.y).toBeCloseTo(0,8);
+    };
+    expect(tokens[last]).toBe("C");
+    expect(tokens[reverseLast]).toBe("C");
+    assertParallel(point(1),point(first+1),samples[0]!.normal);
+    assertParallel(point(last+3),point(last+5),samples.at(-1)!.normal);
+    assertParallel(point(middle+1),point(reverseFirst+1),samples.at(-1)!.normal);
+    assertParallel(point(reverseLast+3),point(reverseLast+5),samples[0]!.normal);
+  });
+  it("keeps the cap locations and widths equal to the sampled geometry",()=>{
+    const base=createRibbonLink(source,target)!;
+    const spec={...base.ribbon!,startAngle:18,endAngle:-37,curvature:-0.24,startWidth:9,endWidth:27};
+    const bridge={...base,ribbon:spec};
+    const tokens=buildRibbonPath(bridge,[source,target])!.split(/\s+/);
+    const middle=tokens.indexOf("L"), last=middle-7, reverseLast=tokens.length-8;
+    const distance=(a:number,b:number)=>Math.hypot(Number(tokens[a])-Number(tokens[b]),Number(tokens[a+1])-Number(tokens[b+1]));
+    expect(distance(1,reverseLast+5)).toBeCloseTo(spec.startWidth,9);
+    expect(distance(last+5,middle+1)).toBeCloseTo(spec.endWidth,9);
+  });
+});
