@@ -315,3 +315,35 @@ describe("ribbon endpoint remapping with reordered layers", () => {
     expect(result.find(item=>item.id===bridge.id)?.ribbon).toMatchObject({sourceGlyphId:a.id,targetGlyphId:b.id});
   });
 });
+
+
+describe("precise ribbon handle editing",()=>{
+  it("keeps all five parameters unchanged when handles have not moved",()=>{
+    const base=createRibbonLink(source,target)!;
+    const spec={...base.ribbon!,startWidth:12.123456,endWidth:19.654321,curvature:0.1234567,startAngle:13.123456,endAngle:-27.654321};
+    const geo=ribbonHandleGeometry({...base,ribbon:spec},[source,target])!;
+    expect(ribbonHandleDragPatch(spec,geo,"start-width",geo.startWidth)).toEqual({startWidth:spec.startWidth});
+    expect(ribbonHandleDragPatch(spec,geo,"end-width",geo.endWidth)).toEqual({endWidth:spec.endWidth});
+    expect(ribbonHandleDragPatch(spec,geo,"bend",geo.bend)).toEqual({curvature:spec.curvature});
+    expect(ribbonHandleDragPatch(spec,geo,"start",geo.start)).toEqual({startAngle:spec.startAngle});
+    expect(ribbonHandleDragPatch(spec,geo,"end",geo.end)).toEqual({endAngle:spec.endAngle});
+  });
+  it("retains tiny width and curvature adjustments",()=>{
+    const base=createRibbonLink(source,target)!;
+    const spec=base.ribbon!;
+    const geo=ribbonHandleGeometry(base,[source,target])!;
+    const w={x:geo.startWidth.x+geo.startWidthNormal.x*0.0005,y:geo.startWidth.y+geo.startWidthNormal.y*0.0005};
+    expect(ribbonHandleDragPatch(spec,geo,"start-width",w)?.startWidth).toBeCloseTo(spec.startWidth+0.001,9);
+    const b={x:geo.bend.x+geo.normal.x*geo.capDistance*0.0000123,y:geo.bend.y+geo.normal.y*geo.capDistance*0.0000123};
+    expect(ribbonHandleDragPatch(spec,geo,"bend",b)?.curvature).toBeCloseTo(spec.curvature+0.0000123,10);
+  });
+  it("retains sub-degree tangent changes and enforces width bounds",()=>{
+    const base=createRibbonLink(source,target)!;
+    const geo=ribbonHandleGeometry(base,[source,target])!;
+    const angle=geo.chordAngle+0.00123*Math.PI/180;
+    const p={x:geo.startCap.x+40*Math.cos(angle),y:geo.startCap.y+40*Math.sin(angle)};
+    expect(ribbonHandleDragPatch(base.ribbon!,geo,"start",p)?.startAngle).toBeCloseTo(0.00123,9);
+    const far={x:geo.endWidth.x+geo.endWidthNormal.x*1000,y:geo.endWidth.y+geo.endWidthNormal.y*1000};
+    expect(ribbonHandleDragPatch(base.ribbon!,geo,"end-width",far)).toEqual({endWidth:150});
+  });
+});
