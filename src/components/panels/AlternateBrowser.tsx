@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { LetteringItem } from "../../calligraphy/model";
-import { letteringGroupBounds } from "../../calligraphy/morph";
+import { alternatePreviewViewBox } from "../../calligraphy/alternatePreview";
 import { listWordAlternates, type OpenTypeAlternate } from "../../calligraphy/shaping";
 import { findLocalGlyphAlternates, sameAlternateSource, type AlternateSourceSnapshot } from "../../calligraphy/localGlyphAlternates";
 import { useStudio } from "../../store/studioStore";
@@ -12,19 +12,11 @@ const filters: { id: Filter; label: string }[] = [
   { id: "single", label: "بدائل الخط" },
   { id: "combination", label: "تركيبات البدائل" },
 ];
-const previewBox = (glyphs: LetteringItem[]) => {
-  const b = letteringGroupBounds(glyphs);
-  const padding = 18;
-  return b
-    ? `${b.x - padding} ${b.y - padding} ${Math.max(60, b.width + 2 * padding)} ${Math.max(60, b.height + 2 * padding)}`
-    : "0 0 400 200";
-};
-
-function GlyphPreview({ glyphs, label, highlightId }: {
-  glyphs: LetteringItem[]; label: string; highlightId?: string | undefined;
+function GlyphPreview({ glyphs, label, highlightId, viewBox }: {
+  glyphs: LetteringItem[]; label: string; highlightId?: string | undefined; viewBox?: string | undefined;
 }) {
   return (
-    <svg viewBox={previewBox(glyphs)} role="img" aria-label={label}
+    <svg viewBox={viewBox ?? alternatePreviewViewBox(glyphs)} role="img" aria-label={label}
       className="h-24 w-full overflow-visible">
       {glyphs.filter((g) => !g.hidden).map((g) =>
         <LetteringGlyph key={g.id} item={g} selected={g.id === highlightId} />)}
@@ -73,6 +65,9 @@ export function AlternateBrowser({ glyph, siblings }: {
   const localChoices = findLocalGlyphAlternates(glyph.id, current, visible ?? []);
   const localCandidate = editScope === "segment" ?
     localChoices.find((v) => v.tag === candidateTag) : undefined;
+
+  const localComparisonBox=localCandidate?alternatePreviewViewBox(current,localCandidate.previewGlyphs):undefined;
+  const wordComparisonBox=candidate?alternatePreviewViewBox(current,candidate.glyphs):undefined;
 
   const load = async () => {
     setError("");
@@ -204,16 +199,17 @@ export function AlternateBrowser({ glyph, siblings }: {
       </>}
       {localCandidate && <div className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-3">
         <h5 className="text-xs font-semibold">مقارنة الجزء المحدد قبل الاعتماد</h5>
+        <p className="text-[11px] text-muted-foreground">المعاينتان بالمقياس نفسه.</p>
         <div className="grid grid-cols-2 gap-2">
           <div className="min-w-0 rounded-lg bg-background p-2 text-center">
             <p className="mb-2 text-[11px]">الكلمة الحالية</p>
-            <GlyphPreview glyphs={current} label="المسارات الأصلية قبل تعديل الجزء المحدد"
+            <GlyphPreview glyphs={current} viewBox={localComparisonBox} label="المسارات الأصلية قبل تعديل الجزء المحدد"
               highlightId={glyph.id} />
           </div>
           <div className="min-w-0 rounded-lg bg-background p-2 text-center">
             <p className="mb-2 text-[11px]">تغيير الجزء فقط</p>
             <GlyphPreview glyphs={localCandidate.previewGlyphs}
-              label="المعاينة مع استبدال الجزء المحدد دون تبديل بقية الكلمة"
+              viewBox={localComparisonBox} label="المعاينة مع استبدال الجزء المحدد دون تبديل بقية الكلمة"
               highlightId={glyph.id} />
           </div>
         </div>
@@ -244,14 +240,15 @@ export function AlternateBrowser({ glyph, siblings }: {
       </div>}
       {candidate && <div className="space-y-3 rounded-xl border border-primary/40 bg-primary/5 p-3">
         <h5 className="text-xs font-semibold">مقارنة التكوين قبل اعتماده</h5>
+        <p className="text-[11px] text-muted-foreground">المعاينتان بالمقياس نفسه.</p>
         <div className="grid grid-cols-2 gap-2">
           <div className="min-w-0 rounded-lg bg-background p-2 text-center">
             <p className="mb-2 text-[11px]">الحالي</p>
-            <GlyphPreview glyphs={current} label="الكلمة قبل التغيير" />
+            <GlyphPreview glyphs={current} viewBox={wordComparisonBox} label="الكلمة قبل التغيير" />
           </div>
           <div className="min-w-0 rounded-lg bg-background p-2 text-center">
             <p className="mb-2 text-[11px]">المقترح</p>
-            <GlyphPreview glyphs={candidate.glyphs} label="الكلمة بعد اختيار البديل" />
+            <GlyphPreview glyphs={candidate.glyphs} viewBox={wordComparisonBox} label="الكلمة بعد اختيار البديل" />
           </div>
         </div>
         <p className="text-[11px] leading-5 text-muted-foreground">
