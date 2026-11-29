@@ -75,3 +75,27 @@ describe("fine curve approximation",()=>{
     expect(analyzeInkBalance([item],["a"])).toEqual({ok:false,reason:"unsupported"});
   });
 });
+
+
+describe("translation-stable ink measurements",()=>{
+  it("preserves area, centroid and quadrants of a small distant contour",()=>{
+    const item=glyph("a",box(0,0,.02,.7),{x:90000,y:90000});
+    const result=analyzeInkBalance([item],["a"]);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.area).toBeCloseTo(.014,9);
+    expect(result.centroid.x).toBeCloseTo(90000.01,6);
+    expect(result.centroid.y).toBeCloseTo(89999.65,6);
+    expect(result.density).toBeCloseTo(1,8);
+    for(const q of result.quadrants)expect(q).toBeCloseTo(.25,7);
+  });
+  it("preserves the moment of an asymmetric hole under translation",()=>{
+    const item=glyph("a",box(0,0,2,2)+" "+box(.2,.2,.6,.6),{fillRule:"evenodd"});
+    const original=analyzeInkBalance([item],["a"]);
+    const shifted=analyzeInkBalance([{...item,x:90000,y:90000}],["a"]);
+    if(!original.ok||!shifted.ok)throw Error("expected valid ink");
+    expect(shifted.area).toBeCloseTo(original.area,8);
+    expect(shifted.centroid.x-90000).toBeCloseTo(original.centroid.x,7);
+    expect(shifted.centroid.y-90000).toBeCloseTo(original.centroid.y,7);
+    shifted.quadrants.forEach((q,i)=>expect(q).toBeCloseTo(original.quadrants[i]!,7));
+  });
+});
