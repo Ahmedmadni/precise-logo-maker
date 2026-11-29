@@ -88,21 +88,25 @@ export function ribbonHandleDragPatch(
     const origin = start ? geometry.startWidth : geometry.endWidth;
     const normal = start ? geometry.startWidthNormal : geometry.endWidthNormal;
     const delta = (pointer.x-origin.x)*normal.x + (pointer.y-origin.y)*normal.y;
-    const width = Number(clamp((start?spec.startWidth:spec.endWidth)+2*delta,0.8,150).toFixed(2));
+    const width = clamp((start?spec.startWidth:spec.endWidth)+2*delta,0.8,150);
     return start ? {startWidth:width} : {endWidth:width};
   }
   if (handle === "bend") {
     const dx = pointer.x - geometry.bend.x;
     const dy = pointer.y - geometry.bend.y;
     const shift = (dx * geometry.normal.x + dy * geometry.normal.y) / geometry.capDistance;
-    return { curvature: Number(clamp(spec.curvature + shift, -0.5, 0.5).toFixed(4)) };
+    return { curvature: clamp(spec.curvature + shift, -0.5, 0.5) };
+  }
+  const origin = handle === "start" ? geometry.start : geometry.end;
+  if (pointer.x === origin.x && pointer.y === origin.y) {
+    return handle === "start" ? {startAngle:spec.startAngle ?? 0} : {endAngle:spec.endAngle ?? 0};
   }
   const cap = handle === "start" ? geometry.startCap : geometry.endCap;
   const x = handle === "start" ? pointer.x - cap.x : cap.x - pointer.x;
   const y = handle === "start" ? pointer.y - cap.y : cap.y - pointer.y;
   if (Math.hypot(x, y) < 2) return null;
   const angle = wrapDegrees((Math.atan2(y, x) - geometry.chordAngle) * 180 / Math.PI);
-  const safeAngle = Number(clamp(angle, -70, 70).toFixed(2));
+  const safeAngle = clamp(angle, -70, 70);
   return handle === "start" ? { startAngle: safeAngle } : { endAngle: safeAngle };
 }
 
