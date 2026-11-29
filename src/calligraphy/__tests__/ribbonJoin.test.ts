@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createLettering, letteringSvg, type LetteringItem } from "../model";
-import { buildRibbonPath, createRibbonLink, remapRibbons, sampleRibbon } from "../ribbonJoin";
+import { buildRibbonPath, createRibbonLink, remapRibbons, sampleRibbon, ribbonRenderSteps } from "../ribbonJoin";
 import { ribbonHandleDragPatch, ribbonHandleGeometry, isRibbonWidthRisk } from "../ribbonHandles";
 import { buildSvgDocument } from "../../objects/export";
 import { parseProject, serializeProject } from "../../objects/project";
@@ -259,5 +259,33 @@ describe("editable SVG ribbon between calligraphy glyphs", () => {
     expect(replaced.find((item) => item.id === bridge.id)?.ribbon?.targetGlyphId).toBe("new-b");
     const missing = remapRibbons([source, target, bridge], [bridge], "w1");
     expect(missing.some((item) => item.kind === "bridge")).toBe(false);
+  });
+});
+
+
+describe("adaptive ribbon taper resolution",()=>{
+  it("keeps the legacy sample budget for simple uniform straight joins",()=>{
+    const base=createRibbonLink(source,target)!;
+    const spec={...base.ribbon!,nibContrast:0,startWidth:12,endWidth:12};
+    expect(ribbonRenderSteps(spec)).toBe(16);
+  });
+  it("allocates more samples for strong taper and biased width easing",()=>{
+    const base=createRibbonLink(source,target)!;
+    const plain={...base.ribbon!,nibContrast:0,startWidth:5,endWidth:45,widthEase:0};
+    const eased={...plain,widthEase:1};
+    expect(ribbonRenderSteps(plain)).toBeGreaterThan(16);
+    expect(ribbonRenderSteps(eased)).toBeGreaterThan(ribbonRenderSteps(plain));
+    const bridge={...base,ribbon:eased};
+    const steps=ribbonRenderSteps(eased);
+    const samples=sampleRibbon(bridge,[source,target],steps)!;
+    expect(samples).toHaveLength(steps+1);
+    expect(samples[0]!.width).toBe(5);
+    expect(samples.at(-1)!.width).toBe(45);
+    expect(buildRibbonPath(bridge,[source,target])!.match(/ C /g)).toHaveLength(steps*2);
+  });
+  it("keeps complex joins within the supported sample budget",()=>{
+    const base=createRibbonLink(source,target)!;
+    const spec={...base.ribbon!,startWidth:0.8,endWidth:150,widthEase:-1,curvature:0.5,startAngle:70,endAngle:-70,nibContrast:0.8,tension:0.7};
+    expect(ribbonRenderSteps(spec)).toBe(64);
   });
 });
