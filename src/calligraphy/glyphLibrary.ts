@@ -245,3 +245,25 @@ export function searchGlyphLibrary(entries: GlyphLibraryEntry[], query: string,
     return terms.every(term => haystack.includes(term));
   });
 }
+
+
+export type GlyphLibrarySort = "original" | "newest" | "name";
+export type GlyphLibraryFontFilter = {kind:"all"} | {kind:"independent"} | {kind:"font";name:string};
+
+/** Filter and sort a derived list, never change persisted library ordering. */
+export function organizeGlyphLibrary(entries: readonly GlyphLibraryEntry[],
+  font: GlyphLibraryFontFilter, sort: GlyphLibrarySort): GlyphLibraryEntry[] {
+  const result = entries.filter(entry => font.kind === "all" ||
+    (font.kind === "independent" ? !entry.sourceFont : entry.sourceFont === font.name));
+  if (sort === "name") {
+    const collator = new Intl.Collator("ar", {numeric:true,sensitivity:"base"});
+    result.sort((a,b)=>collator.compare(normalizeLibrarySearch(a.name),normalizeLibrarySearch(b.name)));
+  } else if (sort === "newest") {
+    const time = (entry: GlyphLibraryEntry) => {
+      const parsed=Date.parse(entry.createdAt);
+      return Number.isFinite(parsed)?parsed:-Infinity;
+    };
+    result.sort((a,b)=>time(a)===time(b)?0:time(a)>time(b)?-1:1);
+  }
+  return result;
+}
