@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { BookmarkPlus, Download, FileUp, LibraryBig, Plus, Search, Trash2, Maximize2, X } from "lucide-react";
+import { BookmarkPlus, Download, FileUp, LibraryBig, Plus, Search, Trash2, Maximize2, X, Pencil } from "lucide-react";
 import {
   canReplaceWithLibraryEntry, parseGlyphLibrary, serializeGlyphLibrary, searchGlyphLibrary, GLYPH_LIBRARY_LIMIT, organizeGlyphLibrary, type GlyphLibrarySort,
   type GlyphLibraryEntry,
@@ -48,6 +48,7 @@ export function GlyphLibraryPanel() {
   const insert = useStudio((s) => s.insertGlyphVariant);
   const apply = useStudio((s) => s.applyGlyphVariant);
   const remove = useStudio((s) => s.removeGlyphVariant);
+  const rename = useStudio((s) => s.renameGlyphVariant);
   const importVariants = useStudio((s) => s.importGlyphVariants);
   const importInput = useRef<HTMLInputElement | null>(null);
   const [name, setName] = useState("");
@@ -58,7 +59,9 @@ export function GlyphLibraryPanel() {
   const [compatibleOnly, setCompatibleOnly] = useState(false);
   const [previewId, setPreviewId] = useState<string|null>(null);
   const [previewContrast, setPreviewContrast] = useState(true);
+  const [renaming, setRenaming] = useState<{entry: GlyphLibraryEntry; name: string}|null>(null);
   const previewEntry = entries.find(e => e.id === previewId);
+  const activeRename = renaming && renaming.entry === previewEntry ? renaming : null;
   const [fontFilter, setFontFilter] = useState("all");
   const [sort, setSort] = useState<GlyphLibrarySort>("original");
   const fonts = useMemo(() => [...new Set(entries.flatMap(e => e.sourceFont ? [e.sourceFont] : []))].sort(), [entries]);
@@ -208,8 +211,35 @@ export function GlyphLibraryPanel() {
         <section className="space-y-2 rounded-xl border border-primary/40 bg-card p-2" aria-label="معاينة مكبرة للشكل">
           <header className="flex items-center justify-between gap-2">
             <h4 className="min-w-0 break-words text-xs font-semibold">{previewEntry.name}</h4>
-            <button type="button" aria-label="إغلاق المعاينة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border" onClick={() => setPreviewId(null)}><X className="h-4 w-4" aria-hidden /></button>
+            <button type="button" aria-label="إغلاق المعاينة" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border" onClick={() => {setPreviewId(null);setRenaming(null);}}><X className="h-4 w-4" aria-hidden /></button>
           </header>
+          {activeRename ? (
+            <form className="space-y-2" onSubmit={e => {
+              e.preventDefault();
+              if (!useStudio.getState().doc.glyphLibrary?.includes(activeRename.entry)) {
+                setRenaming(null);
+                setMessage("تغيرت المكتبة. افتح الشكل مجددًا.");
+                return;
+              }
+              const result = rename(activeRename.entry.id, activeRename.name);
+              setMessage(result.ok ? "تم حفظ الاسم. يمكنك التراجع عن التغيير." : result.reason ?? "تعذرت إعادة التسمية.");
+              if (result.ok) setRenaming(null);
+            }}>
+              <label className="block space-y-1 text-xs">
+                الاسم الجديد
+                <input className={field} maxLength={80} value={activeRename.name}
+                  onChange={e => setRenaming({...activeRename,name:e.target.value})} />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="submit" disabled={!activeRename.name.trim()} className={button + " border-primary/40 text-primary"}>حفظ الاسم</button>
+                <button type="button" className={button} onClick={() => setRenaming(null)}>إلغاء</button>
+              </div>
+            </form>
+          ) : (
+            <button type="button" className={button + " w-full"} onClick={() => setRenaming({entry:previewEntry,name:previewEntry.name})}>
+              <Pencil className="h-4 w-4" aria-hidden /> إعادة التسمية
+            </button>
+          )}
           <GlyphThumbnail entry={previewEntry} large contrast={previewContrast} />
           <label className="flex min-h-11 items-center gap-2 text-xs">
             <input type="checkbox" checked={previewContrast} onChange={e => setPreviewContrast(e.target.checked)} className="h-5 w-5 accent-[var(--color-primary)]" />
@@ -223,7 +253,7 @@ export function GlyphLibraryPanel() {
           const compatible = canReplaceWithLibraryEntry(selected, entry);
           return (
             <article key={entry.id} className="min-w-0 space-y-2 rounded-lg border border-border bg-card p-2">
-              <button type="button" aria-label={`تكبير معاينة ${entry.name}`} aria-pressed={previewId === entry.id} className="relative block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-primary" onClick={() => {setPreviewId(previewId === entry.id ? null : entry.id);}}>
+              <button type="button" aria-label={`تكبير معاينة ${entry.name}`} aria-pressed={previewId === entry.id} className="relative block w-full rounded-lg focus-visible:outline-2 focus-visible:outline-primary" onClick={() => {setRenaming(null);setPreviewId(previewId === entry.id ? null : entry.id);}}>
                 <GlyphThumbnail entry={entry} />
                 <Maximize2 className="absolute end-1 top-1 h-4 w-4 rounded bg-card p-0.5 text-foreground" aria-hidden />
               </button>
@@ -244,7 +274,7 @@ export function GlyphLibraryPanel() {
                 title="يمكن التراجع عن الحذف من سجل التعديلات"
                 onClick={() => {
                   remove(entry.id);
-                  if(previewId===entry.id)setPreviewId(null);
+                  if(previewId===entry.id){setPreviewId(null);setRenaming(null);}
                   setMessage("حُذف الشكل من المكتبة. يمكن التراجع عن التغيير.");
                 }}>
                 <Trash2 className="h-3.5 w-3.5" /> حذف
