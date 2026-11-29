@@ -93,12 +93,13 @@ export function moveLinkedCubicControl(
   const dx = x - anchor.x, dy = y - anchor.y;
   const length = Math.hypot(dx, dy);
   // Symmetry is well-defined even when both handles collapse to the anchor.
-  // Smooth mode retains the old opposite handle when direction is undefined.
+  // Preserve the smooth-mode fallback when no tangent direction exists.
+  if (mode === "smooth" && length < 1e-5) return null;
   const originalLength = dist(anchor, old);
   const pairX = mode === "symmetric" ? anchor.x - dx
-    : length < 1e-5 ? old.x : anchor.x - dx / length * originalLength;
+    : anchor.x - dx / length * originalLength;
   const pairY = mode === "symmetric" ? anchor.y - dy
-    : length < 1e-5 ? old.y : anchor.y - dy / length * originalLength;
+    : anchor.y - dy / length * originalLength;
   if (!finite(pairX) || !finite(pairY)) return null;
   handle.values[control.pair * 2] = x;
   handle.values[control.pair * 2 + 1] = y;
