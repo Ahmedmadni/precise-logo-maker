@@ -48,12 +48,25 @@ export function mapRecomposedGlyphs(previous: readonly LetteringItem[], current:
       result.set(g.id,target);reserved.add(target.id);
     }
   }
-  // Unmatched ligatures and legacy outlines remain approximate. Prefer
-  // an unclaimed slot near the proportional rank; merging may require reuse.
+  // Interpolate between reliable matches, rather than sending an unknown
+  // glyph to an unrelated free slot beyond the adjacent known letters.
+  const ranks = new Map(after.map((g,i)=>[g.id,i]));
+  const anchors = before.flatMap((g,i)=>{
+    const target=result.get(g.id);
+    return target ? [{i,j:ranks.get(target.id)!}] : [];
+  });
   before.forEach((g,i) => {
     if (result.has(g.id) || !after.length) return;
-    const expected = i * (after.length - 1) / Math.max(1,before.length - 1);
-    const free = after.map((target,j)=>({target,j})).filter(({target})=>!reserved.has(target.id));
+    let expected = i * (after.length - 1) / Math.max(1,before.length - 1);
+    let lo=0,hi=after.length-1;
+    const left=anchors.filter(a=>a.i<i).at(-1);
+    const right=anchors.find(a=>a.i>i);
+    if(left && right && left.j<=right.j){
+      lo=left.j;hi=right.j;
+      expected=lo+(hi-lo)*(i-left.i)/(right.i-left.i);
+    }
+    const free = after.map((target,j)=>({target,j}))
+      .filter(({target,j})=>j>=lo&&j<=hi&&!reserved.has(target.id));
     free.sort((a,b)=>Math.abs(a.j-expected)-Math.abs(b.j-expected)||b.j-a.j);
     const target = free[0]?.target ?? after[Math.round(expected)]!;
     result.set(g.id,target);reserved.add(target.id);
