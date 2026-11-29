@@ -6,7 +6,7 @@ import { analyzeRibbonSafety } from "./ribbonSafety";
 
 type Point = { x: number; y: number };
 type Ring = { points: Point[]; area: number; bbox: [number, number, number, number]; parent: number; winding: number; depth: number };
-const { union, difference, intersection } = polygonClipping;
+const { union, difference, intersection, xor } = polygonClipping;
 const CURVE_TOLERANCE = 0.55; // artboard pixels; output is outlined polylines, not original Bézier controls.
 const MAX_POINTS = 18000;
 const MAX_CONTOURS = 100;
@@ -94,6 +94,16 @@ function filledGlyph(item:LetteringItem): Geom | null {
   if(item.kind!=="outline"||!item.pathData || (item.weight??0)!==0)return null;
   const contours=flattenSvg(item.pathData,(x,y)=>glyphPointToWorld(item,x,y));
   if(!contours?.length)return null;
+  // Even-odd fill toggles coverage on every contour, including partially
+  // overlapping siblings and identical rings. Nesting alone cannot model it.
+  if(item.fillRule==="evenodd"){
+    try{
+      const [first,...rest]=contours.map(single);
+      if(!first)return null;
+      const geometry=rest.length?xor(first,...rest):union(first);
+      return geometry.length?geometry:null;
+    }catch{return null;}
+  }
   const rings:Ring[]=contours.map(points=>{
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
     return {points,area:area(points),
@@ -116,9 +126,8 @@ function filledGlyph(item:LetteringItem): Geom | null {
       const old=parent?.winding??0;
       const next=old+Math.sign(ring.area);
       ring.winding=next;
-      const evenOdd=item.fillRule==="evenodd";
-      const include=evenOdd?ring.depth%2===0:old===0&&next!==0;
-      const exclude=evenOdd?ring.depth%2===1:old!==0&&next===0;
+      const include=old===0&&next!==0;
+      const exclude=old!==0&&next===0;
       if(include)result=result?union(result,single(ring.points)):single(ring.points);
       else if(exclude && result)result=difference(result,single(ring.points));
     }
