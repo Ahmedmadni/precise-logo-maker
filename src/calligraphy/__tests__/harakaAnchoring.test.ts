@@ -153,3 +153,25 @@ describe("guides never leak into printable output", () => {
     expect(svg).not.toContain("<line");
   });
 });
+
+describe("precise Arabic mark positioning on curved outlines", () => {
+  it("uses the visible cubic peak rather than the off-curve control points", () => {
+    const g = { ...glyph(), pathData: "M0 0 C0 400 300 400 300 0 Z" };
+    const bounds = glyphWorldBounds(g)!;
+    expect(bounds.minY).toBeCloseTo(270, 8);
+    expect(bounds.maxY).toBeCloseTo(300, 8);
+    const fatha = placeAttachedHaraka("fatha", g);
+    const equivalent = placeAttachedHaraka("fatha", { ...g, pathData: "M0 0 L300 0 L300 300 L0 300 Z" });
+    expect(fatha.x).toBeCloseTo(equivalent.x, 8);
+    expect(fatha.y).toBeCloseTo(equivalent.y, 8);
+  });
+
+  it("uses the transformed curve extrema after a quarter-turn", () => {
+    const g = { ...glyph(), pathData: "M0 0 Q150 400 300 0 Z", rotation: 90 };
+    const bounds = glyphWorldBounds(g)!;
+    expect(bounds.minX).toBeCloseTo(200, 8);
+    expect(bounds.maxX).toBeCloseTo(220, 8);
+    expect(bounds.minY).toBeCloseTo(300, 8);
+    expect(bounds.maxY).toBeCloseTo(330, 8);
+  });
+});
