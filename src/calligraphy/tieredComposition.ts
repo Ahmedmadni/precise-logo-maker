@@ -54,10 +54,17 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
   const tiers=counts.map(n=>{const r=blocks.slice(cursor,cursor+n);cursor+=n;return {blocks:r,height:Math.max(...r.map(b=>b.height)),width:r.reduce((s,b)=>s+b.width,0)+horizontalGap*(n-1)};});
   if(tiers.slice(1).some((t,i)=>verticalGap<=-Math.min(t.height,tiers[i]!.height)))return {ok:false,reason:"overlap"};
   const height=tiers.reduce((s,t)=>s+t.height,0)+verticalGap*(rows-1);
+  // Staggered rows of unequal widths need not have a symmetric envelope.
+  // Center the planned envelope, rather than the average row center, so
+  // applying the same cascade again cannot drift across the artboard.
+  const rowShifts=tiers.map((_,r)=>style==="cascade"?(r-(rows-1)/2)*stagger:0);
+  const left=Math.min(...tiers.map((t,r)=>rowShifts[r]!-t.width/2));
+  const right=Math.max(...tiers.map((t,r)=>rowShifts[r]!+t.width/2));
+  const centerCorrection=(left+right)/2;
   let y=cy-height/2;
   const offsets=new Map<string,{x:number;y:number}>();
   for(let r=0;r<tiers.length;r++){
-    const tier=tiers[r]!,rowCenter=cx+(style==="cascade"?(r-(rows-1)/2)*stagger:0);
+    const tier=tiers[r]!,rowCenter=cx+rowShifts[r]!-centerCorrection;
     let x=rowCenter+tier.width/2;
     for(const block of tier.blocks){
       const delta={x:x-block.width-block.x,y:y+(tier.height-block.height)/2-block.y};
