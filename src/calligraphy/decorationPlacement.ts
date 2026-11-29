@@ -69,6 +69,17 @@ export function suggestDecorationPositions(items:LetteringItem[],id:string,board
     const extent=all.length?boundsOf(all.flatMap(b=>[{x:b.minX,y:b.minY},{x:b.maxX,y:b.maxY}]))!:null;
     const region=extent?inflate(extent,Math.max(target.size,clearance*2)):inflate({minX:target.x,minY:target.y,maxX:target.x,maxY:target.y},target.size*3);
     for(let i=0;i<=12;i++)for(let j=0;j<=12;j++)candidates.push({x:region.minX+(region.maxX-region.minX)*i/12-center(local).x,y:region.minY+(region.maxY-region.minY)*j/12-center(local).y});
+    // A uniform grid may miss a narrow but valid opening. Sample the
+    // obstacle edges nearest the original placement, including board edges.
+    // Bound the Cartesian search even in dense compositions.
+    const minX=-local.minX,maxX=board.width-local.maxX;
+    const minY=-local.minY,maxY=board.height-local.maxY;
+    const nearest=(values:number[],origin:number,min:number,max:number)=>
+      [...new Set(values.filter(v=>Number.isFinite(v)&&v>=min&&v<=max))]
+        .sort((a,b)=>Math.abs(a-origin)-Math.abs(b-origin)||a-b).slice(0,32);
+    const xs=nearest([target.x,minX,maxX,...occupied.flatMap(b=>[b.minX-local.maxX,b.maxX-local.minX])],target.x,minX,maxX);
+    const ys=nearest([target.y,minY,maxY,...occupied.flatMap(b=>[b.minY-local.maxY,b.maxY-local.minY])],target.y,minY,maxY);
+    for(const x of xs)for(const y of ys)candidates.push({x,y});
   }
   const origin=anchor?{x:center(anchor).x-center(local).x,y:target.kind==="haraka"&&target.mark&&isBelowMark(target.mark)?anchor.maxY+clearance-local.minY:anchor.minY-clearance-local.maxY}:target;
   const options=candidates.filter(p=>{
