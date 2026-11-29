@@ -195,3 +195,27 @@ describe("personal Arabic calligraphy glyph library", () => {
     }
   });
 });
+
+
+describe("library variant identity", () => {
+  it("preserves optical variants of an otherwise identical outline", () => {
+    const a = makeGlyphLibraryEntry(glyph(), "الأصل")!;
+    const b = makeGlyphLibraryEntry({...glyph(), weight: 2, color:"#123456"}, "سميك")!;
+    const c = makeGlyphLibraryEntry({...glyph(), size: 300, scaleX: 1.4}, "ممدود")!;
+    expect(combineGlyphLibrary([a],[b,c])).toEqual([a,b,c]);
+  });
+  it("retains distinct font, winding and joining presets", () => {
+    const a = makeGlyphLibraryEntry(glyph(), "الأصل")!;
+    const b = {...a, id:"b", sourceFont:"Gulzar"};
+    const c = {...a, id:"c", fillRule:"evenodd" as const};
+    const d = {...a, id:"d", joinAnchors:{entry:{x:5,y:20}}};
+    const e = {...a, id:"e", contourRoles:{"0":"head" as const}};
+    expect(combineGlyphLibrary([a],[b,c,d,e])).toEqual([a,b,c,d,e]);
+  });
+  it("deduplicates identical presets regardless of label, metadata and property order", () => {
+    const a = makeGlyphLibraryEntry({...glyph(), contourRoles:{"0":"head","1":"counter"}}, "الأصل")!;
+    const b = {...a,id:"b",name:"نسخة",createdAt:"2026-11-28",fillRule:"nonzero" as const,
+      contourRoles:{"1":"counter" as const,"0":"head" as const}};
+    expect(combineGlyphLibrary([a],[b])).toEqual([a]);
+  });
+});
