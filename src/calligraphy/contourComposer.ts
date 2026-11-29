@@ -12,7 +12,8 @@ export interface GlyphContour {
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 type OutlineSegment = NonNullable<ReturnType<typeof parseOutline>>[number];
-const format = (n: number) => Number(n.toFixed(3)).toString();
+// Keep unrelated subpaths at their original numeric precision.
+const format = (n: number) => String(n);
 const toD = (segments: OutlineSegment[]): string =>
   segments.map((s) => s.cmd + (s.values.length ? s.values.map(format).join(" ") : "")).join(" ");
 
@@ -70,6 +71,7 @@ export function moveOutlineContour(path: string, index: number, dx: number, dy: 
     if (i !== index || s.cmd === "Z") return s;
     return { ...s, values: s.values.map((v, n) => v + (n % 2 ? dy : dx)) } as OutlineSegment;
   }));
+  if (changed.some(s => s.values.some(v => !Number.isFinite(v) || Math.abs(v) > 100_000))) return null;
   const d = toD(changed);
   return d.length <= 500_000 ? d : null;
 }
@@ -142,5 +144,5 @@ export function positionJoinAnchor(glyph: LetteringItem, x: number, y: number): 
   const point = worldToGlyphPoint(glyph, x, y);
   if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
       Math.abs(point.x) > 100_000 || Math.abs(point.y) > 100_000) return null;
-  return { x: Number(point.x.toFixed(3)), y: Number(point.y.toFixed(3)) };
+  return point;
 }
