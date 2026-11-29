@@ -205,15 +205,26 @@ export function sampleRibbon(
 
 /** Trace a smooth interpolating cubic through edge samples, with shared
  * derivatives at every interior point. The end width is independently set. */
-const cubicEdge = (points: { x: number; y: number }[]) => {
+const cubicEdge = (
+  points: { x: number; y: number }[],
+  startTangent: { x: number; y: number },
+  endTangent: { x: number; y: number },
+) => {
+  // Width has zero slope at both caps, so regular offset edges share
+  // the centerline's tangent there. Project only the endpoint handles;
+  // interior Catmull-Rom derivatives stay shared.
+  const project = (v: {x:number;y:number}, t: {x:number;y:number}) =>
+    mul(t, v.x*t.x + v.y*t.y);
   let d = "";
   for (let i = 0; i < points.length - 1; i++) {
     const p0 = points[Math.max(0, i - 1)]!;
     const p1 = points[i]!;
     const p2 = points[i + 1]!;
     const p3 = points[Math.min(points.length - 1, i + 2)]!;
-    const handleOut = add(p1, mul(minus(p2, p0), 1 / 6));
-    const handleIn = minus(p2, mul(minus(p3, p1), 1 / 6));
+    const outgoing = mul(minus(p2, p0), 1 / 6);
+    const incoming = mul(minus(p3, p1), 1 / 6);
+    const handleOut = add(p1, i === 0 ? project(outgoing, startTangent) : outgoing);
+    const handleIn = minus(p2, i === points.length - 2 ? project(incoming, endTangent) : incoming);
     d += ` C ${coords(handleOut)} ${coords(handleIn)} ${coords(p2)}`;
   }
   return d;
@@ -245,7 +256,9 @@ export function buildRibbonPath(item: LetteringItem, all: LetteringItem[]): stri
   const edge = (side: 1 | -1) => samples.map(({ center, normal, width }) =>
     add(center, mul(normal, side * width / 2)));
   const left = edge(1), right = edge(-1).reverse();
-  const d = `M ${coords(left[0]!)}${cubicEdge(left)} L ${coords(right[0]!)}${cubicEdge(right)} Z`;
+  const tangent = ({normal}: RibbonSample) => ({x:normal.y,y:-normal.x});
+  const startTangent = tangent(samples[0]!), endTangent = tangent(samples.at(-1)!);
+  const d = `M ${coords(left[0]!)}${cubicEdge(left,startTangent,endTangent)} L ${coords(right[0]!)}${cubicEdge(right,mul(endTangent,-1),mul(startTangent,-1))} Z`;
   return d.length < 500_000 && !d.includes("NaN") && !d.includes("Infinity") ? d : null;
 }
 
