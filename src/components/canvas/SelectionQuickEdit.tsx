@@ -39,7 +39,7 @@ export function SelectionQuickEdit({ panelOpen, openPanel }: { panelOpen: boolea
     setInspectorTab("composition");
     openPanel();
   };
-  const buttonStyle = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-2 text-[11px] font-semibold text-foreground active:bg-primary/15";
+  const buttonStyle = "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-2 text-[11px] font-semibold text-foreground active:bg-primary/15 max-[380px]:flex-col max-[380px]:gap-0.5 max-[380px]:min-h-12 max-[380px]:min-w-11";
   return (
     <div dir="rtl" role="group" aria-label="أدوات سريعة للعنصر المحدد"
       className="absolute bottom-3 end-2 z-20 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1 rounded-2xl border border-primary/40 bg-card/95 p-1.5 shadow-xl backdrop-blur-lg [@media(min-width:900px)_and_(orientation:landscape)]:hidden min-[1200px]:hidden">
