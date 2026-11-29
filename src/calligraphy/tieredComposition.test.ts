@@ -145,3 +145,28 @@ describe("attached mark clearance between tiers",()=>{
     expect(result.items[1]!.y-result.items[0]!.y).toBeCloseTo(15,8);
   });
 });
+
+
+describe("horizontal clearance of attached marks",()=>{
+  const items=[glyph("a",120,50),glyph("b",80,50),glyph("c",40,50)];
+  const mark:LetteringItem={id:"m",kind:"haraka",x:100,y:45,size:20,rotation:0,color:"#000",mark:"fatha",attachedToGlyphId:"a",anchorMode:"manual"};
+  const ids=items.map(i=>i.id);
+  it("reserves side clearance and retains the original manual mark offset",()=>{
+    const result=composeGlyphTiers([...items,mark],ids,options);
+    if(!result.ok)throw Error(result.reason);
+    const [a,b,,m]=result.items;
+    const ab=decorationBounds(a!,result.items)!,bb=decorationBounds(b!,result.items)!,mb=decorationBounds(m!,result.items)!;
+    expect(Math.min(ab.minX,mb.minX)-bb.maxX).toBeCloseTo(options.horizontalGap,8);
+    expect(m!.x-a!.x).toBeCloseTo(mark.x-items[0]!.x,8);
+    expect(m!.y-a!.y).toBeCloseTo(mark.y-items[0]!.y,8);
+    expect(m!.anchorMode).toBe("manual");
+    const again=composeGlyphTiers(result.items,ids,options);
+    if(!again.ok)throw Error(again.reason);
+    expect(again.changed).toBe(false);
+  });
+  it("ignores hidden marks when reserving horizontal gaps",()=>{
+    const result=composeGlyphTiers([...items,{...mark,hidden:true}],ids,options);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.items[0]!.x-result.items[1]!.x).toBeCloseTo(14,8);
+  });
+});

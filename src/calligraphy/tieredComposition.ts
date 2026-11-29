@@ -4,7 +4,7 @@ import {decorationBounds} from "./decorationPlacement";
 export type TierStyle="balanced"|"pyramid"|"cascade";
 export type TierOptions={rows:number;style:TierStyle;horizontalGap:number;verticalGap:number;stagger:number};
 export type TierResult={ok:true;items:LetteringItem[];blocks:number;rows:number;changed:boolean}|{ok:false;reason:"selection"|"partial-word"|"bridge"|"invalid"|"overlap"};
-type Block={id:string;glyphs:LetteringItem[];x:number;y:number;width:number;height:number;above:number;below:number};
+type Block={id:string;glyphs:LetteringItem[];x:number;y:number;width:number;height:number;above:number;below:number;left:number;right:number};
 
 export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],options:TierOptions):TierResult{
   const selected=new Set(ids), {rows,style,horizontalGap,verticalGap,stagger}=options;
@@ -32,7 +32,9 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     if(markBoxes.some(b=>!b||![b.minX,b.minY,b.maxX,b.maxY].every(Number.isFinite)))return {ok:false,reason:"invalid"};
     const above=Math.max(0,...markBoxes.map(b=>minY-b!.minY));
     const below=Math.max(0,...markBoxes.map(b=>b!.maxY-maxY));
-    blocks.push({id,glyphs:members,x:minX,y:minY,width:maxX-minX,height:maxY-minY,above,below});
+    const left=Math.max(0,...markBoxes.map(b=>minX-b!.minX));
+    const right=Math.max(0,...markBoxes.map(b=>b!.maxX-maxX));
+    blocks.push({id,glyphs:members,x:minX,y:minY,width:maxX-minX,height:maxY-minY,above,below,left,right});
   }
   // Read rows from top to bottom, words from right to left. A shared
   // center band prevents reapplying a preset from interleaving existing rows.
@@ -46,7 +48,7 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     }else bands.push({center:centerY(block),minHeight:block.height,blocks:[block]});
   }
   blocks.splice(0,blocks.length,...bands.flatMap(b=>b.blocks.sort((a,b)=>(b.x+b.width/2)-(a.x+a.width/2)||a.id.localeCompare(b.id))));
-  const cx=(Math.min(...blocks.map(b=>b.x))+Math.max(...blocks.map(b=>b.x+b.width)))/2;
+  const cx=(Math.min(...blocks.map(b=>b.x-b.left))+Math.max(...blocks.map(b=>b.x+b.width+b.right)))/2;
   const cy=(Math.min(...blocks.map(b=>b.y-b.above))+Math.max(...blocks.map(b=>b.y+b.height+b.below)))/2;
   const counts=Array(rows).fill(1) as number[];
   for(let i=rows;i<blocks.length;i++){
@@ -64,7 +66,7 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     // for attached marks without independently repositioning them.
     const above=Math.max(0,...r.map(b=>b.above-(height-b.height)/2));
     const below=Math.max(0,...r.map(b=>b.below-(height-b.height)/2));
-    return {blocks:r,height,above,below,width:r.reduce((s,b)=>s+b.width,0)+horizontalGap*(n-1)};
+    return {blocks:r,height,above,below,width:r.reduce((s,b)=>s+b.left+b.width+b.right,0)+horizontalGap*(n-1)};
   });
   if(tiers.slice(1).some((t,i)=>verticalGap<=-Math.min(t.height,tiers[i]!.height)))return {ok:false,reason:"overlap"};
   const height=tiers.reduce((s,t)=>s+t.height+t.above+t.below,0)+verticalGap*(rows-1);
@@ -81,9 +83,9 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     const tier=tiers[r]!,rowCenter=cx+rowShifts[r]!-centerCorrection;
     let x=rowCenter+tier.width/2;
     for(const block of tier.blocks){
-      const delta={x:x-block.width-block.x,y:y+tier.above+(tier.height-block.height)/2-block.y};
+      const delta={x:x-block.right-block.width-block.x,y:y+tier.above+(tier.height-block.height)/2-block.y};
       for(const g of block.glyphs)offsets.set(g.id,delta);
-      x-=block.width+horizontalGap;
+      x-=block.left+block.width+block.right+horizontalGap;
     }
     y+=tier.above+tier.height+tier.below+verticalGap;
   }
