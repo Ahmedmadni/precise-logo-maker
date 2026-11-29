@@ -1,6 +1,17 @@
 import type {Point} from "../core/geometry/types";
 import type {LetteringItem} from "./model";
 import {preciseGlyphBounds} from "./morph";
+import {decorationBounds} from "./decorationPlacement";
+
+// Keep spacing, alignment and overlap diagnostics on the same conservative
+// stroke-aware envelope used by tier layout. The transform pivot is unchanged.
+function strokeAwareGlyphBounds(item:LetteringItem,items:LetteringItem[]){
+  const b=decorationBounds(item,items);
+  if(!b)return null;
+  const width=b.maxX-b.minX,height=b.maxY-b.minY;
+  return [b.minX,b.minY,width,height].every(Number.isFinite)&&width>=0&&height>=0
+    ?{x:b.minX,y:b.minY,width,height}:null;
+}
 import {isValidRibbon} from "./ribbonJoin";
 import {lassoNodeIndices} from "../editor/lassoSelection";
 
@@ -76,7 +87,7 @@ export type GlyphArrangeAxis="x"|"y";
 export type GlyphArrangeMode="min"|"center"|"max"|"distribute";
 export type GlyphArrangeResult={ok:true;items:LetteringItem[];gap:number|null;changed:boolean}|{ok:false;reason:"selection"|"bridge"|"overlap"|"invalid"};
 
-/** Arrange actual transformed outline bounds, not glyph origins or advances.
+/** Arrange transformed stroke-aware bounds, not glyph origins or advances.
  * Distribution keeps the outer edges fixed, and refuses negative gaps.
  * Live joins may only move rigidly, never stretch as a side effect. */
 export function arrangeGlyphSelection(items:LetteringItem[],ids:readonly string[],axis:GlyphArrangeAxis,mode:GlyphArrangeMode):GlyphArrangeResult{
@@ -86,7 +97,7 @@ export function arrangeGlyphSelection(items:LetteringItem[],ids:readonly string[
   const targets=items.filter(i=>selected.has(i.id)&&!i.hidden&&i.kind==="outline");
   if(targets.length!==selected.size)return {ok:false,reason:"selection"};
   const rows=targets.map(i=>{
-    const b=preciseGlyphBounds(i);
+    const b=strokeAwareGlyphBounds(i,items);
     return b?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height}:null;
   });
   if(rows.some(r=>!r||!Number.isFinite(r.min)||!Number.isFinite(r.extent)||r.extent<0))return {ok:false,reason:"invalid"};
@@ -125,7 +136,7 @@ export type GlyphOverlap={a:string;b:string;x:number;y:number;width:number;heigh
 export function glyphOverlapCandidates(items:LetteringItem[],ids:readonly string[]):GlyphOverlap[]{
   const selected=new Set(ids);
   if(selected.size>400)return [];
-  const rows=items.filter(i=>selected.has(i.id)&&i.kind==="outline"&&!i.hidden).flatMap(i=>{const b=preciseGlyphBounds(i);return b?[{id:i.id,...b}]:[];});
+  const rows=items.filter(i=>selected.has(i.id)&&i.kind==="outline"&&!i.hidden).flatMap(i=>{const b=strokeAwareGlyphBounds(i,items);return b?[{id:i.id,...b}]:[];});
   const overlaps:GlyphOverlap[]=[];
   for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
     const a=rows[i]!,b=rows[j]!,x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
@@ -143,7 +154,8 @@ export function spaceGlyphSelection(items:LetteringItem[],ids:readonly string[],
   if(selected.size<2||selected.size>400)return {ok:false,reason:"selection"};
   if((axis!=="x"&&axis!=="y")||!Number.isFinite(gap)||Math.abs(gap)>10000)return {ok:false,reason:"invalid"};
   const rows=items.filter(i=>selected.has(i.id)&&i.kind==="outline"&&!i.hidden).map(i=>{
-    const b=preciseGlyphBounds(i);return b?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height}:null;
+    const b=strokeAwareGlyphBounds(i,items);
+    return b?{id:i.id,min:b[axis],extent:axis==="x"?b.width:b.height}:null;
   });
   if(rows.length!==selected.size)return {ok:false,reason:"selection"};
   if(rows.some(r=>!r||!Number.isFinite(r.min)||!Number.isFinite(r.extent)||r.extent<=0))return {ok:false,reason:"invalid"};
