@@ -126,7 +126,7 @@ export function suggestRibbonSafetyAdjustment(
     const next={...spec,...patch};
     if (!isValidRibbon(next) ||
       next.startWidth===spec.startWidth && next.endWidth===spec.endWidth &&
-      next.curvature===spec.curvature && next.startAngle===spec.startAngle &&
+      next.curvature===spec.curvature && next.tension===spec.tension && next.startAngle===spec.startAngle &&
       next.endAngle===spec.endAngle) return false;
     const assessment=analyzeRibbonSafety({...bridge,ribbon:next},all);
     if(!assessment)return false;
@@ -150,6 +150,14 @@ export function suggestRibbonSafetyAdjustment(
     },"تقليل سُمك الوصلة مقارنة بمسافتها");
   }
   if(safety.needsReview){
+    // First try gentler centerline handle lengths. This can remove sharp
+    // turns without sacrificing the cap widths, bend or join directions.
+    const originalTension=spec.tension;
+    for(const factor of [0.25,0.5,0.75,1]){
+      if(!safety.edgeCrossings&&!safety.sharpTurns)break;
+      propose({tension:originalTension+(0.34-originalTension)*factor},
+        "تحسين شدّ منحنى الوصلة");
+    }
     for(const factor of [0.85,0.7,0.55,0.4]){
       if(!safety.edgeCrossings)break;
       propose({startWidth:Math.max(0.8,Number((spec.startWidth*factor).toFixed(3))),
