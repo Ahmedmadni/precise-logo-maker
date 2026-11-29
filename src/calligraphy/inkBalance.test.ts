@@ -32,3 +32,30 @@ describe("ink balance",()=>{
     expect(analyzeInkBalance([],[])).toEqual({ok:false,reason:"selection"});
   });
 });
+
+
+describe("even-odd contour parity",()=>{
+  it("excludes the shared area of overlapping sibling contours",()=>{
+    const item=glyph("a",box(0,0,10,10)+" "+box(5,0,10,10),{fillRule:"evenodd"});
+    const result=analyzeInkBalance([item],["a"]);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.area).toBeCloseTo(100);
+    expect(result.centroid.x).toBeCloseTo(7.5);
+    expect(result.centroid.y).toBeCloseTo(-5);
+  });
+  it("cancels identical contours while preserving separate ink",()=>{
+    const item=glyph("a",box(0,0,10,10)+" "+box(0,0,10,10)+" "+box(20,0,5,5),{fillRule:"evenodd"});
+    const result=analyzeInkBalance([item],["a"]);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.area).toBeCloseTo(25);
+    expect(result.centroid.x).toBeCloseTo(22.5);
+  });
+  it("retains the central island inside a nested hole",()=>{
+    const item=glyph("a",box(0,0,20,20)+" "+box(4,4,12,12)+" "+box(8,8,4,4),{fillRule:"evenodd"});
+    const result=analyzeInkBalance([item],["a"]);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.area).toBeCloseTo(272);
+    expect(result.centroid.x).toBeCloseTo(10);
+    expect(result.centroid.y).toBeCloseTo(-10);
+  });
+});
