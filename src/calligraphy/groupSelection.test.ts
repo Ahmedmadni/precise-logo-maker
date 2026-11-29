@@ -127,3 +127,24 @@ describe("intentional stacking and overlap diagnostics",()=>{
     }
   });
 });
+
+
+describe("stroke-aware group layout",()=>{
+  it("preserves a positive gap between thick glyphs and moves attached marks once",()=>{
+    const left={...a,weight:4},right={...b,weight:2};
+    const result=spaceGlyphSelection([left,right,mark],["a","b"],"x",5);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.items[1]!.x-result.items[0]!.x).toBeCloseTo(21);
+    expect(result.items[2]!.x-result.items[0]!.x).toBeCloseTo(5);
+    expect(glyphOverlapCandidates(result.items,["a","b"])).toHaveLength(0);
+  });
+  it("aligns the padded edges of glyphs with different weights",()=>{
+    const result=arrangeGlyphSelection([{...a,weight:4},{...b,weight:2}],["a","b"],"x","min");
+    if(!result.ok)throw Error(result.reason);
+    expect(result.items[0]!.x-4).toBeCloseTo(result.items[1]!.x-2);
+  });
+  it("flags possible stroke overlap even when unpadded outline bounds are separate",()=>{
+    const items=[{...a,weight:2},{...glyph("c",11),weight:2}];
+    expect(glyphOverlapCandidates(items,["a","c"])[0]).toMatchObject({a:"a",b:"c",width:3,height:14});
+  });
+});
