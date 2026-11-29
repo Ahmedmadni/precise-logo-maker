@@ -1,7 +1,7 @@
 import {HARAKAT,ORNAMENTS,type LetteringItem} from "./model";
-import {glyphPointToWorld,outlineNodes} from "./pathEditor";
+import {glyphPointToWorld} from "./pathEditor";
 import {isBelowMark} from "./harakaAnchoring";
-import {preciseGlyphBounds} from "./morph";
+import {preciseGlyphBounds,precisePathBounds} from "./morph";
 import {buildRibbonPath} from "./ribbonJoin";
 import type {Bounds,Point} from "../core/geometry/types";
 
@@ -9,19 +9,20 @@ const boundsOf=(points:Point[]):Bounds|null=>{
   if(!points.length||points.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)))return null;
   return points.reduce((b,p)=>({minX:Math.min(b.minX,p.x),minY:Math.min(b.minY,p.y),maxX:Math.max(b.maxX,p.x),maxY:Math.max(b.maxY,p.y)}),{minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity});
 };
+const pathEnvelope=(b:ReturnType<typeof precisePathBounds>):Bounds|null=>b?{minX:b.x,minY:b.y,maxX:b.x+b.width,maxY:b.y+b.height}:null;
 const inflate=(b:Bounds,p:number):Bounds=>({minX:b.minX-p,minY:b.minY-p,maxX:b.maxX+p,maxY:b.maxY+p});
 const shifted=(b:Bounds,x:number,y:number):Bounds=>({minX:b.minX+x,minY:b.minY+y,maxX:b.maxX+x,maxY:b.maxY+y});
 const overlap=(a:Bounds,b:Bounds)=>a.minX<b.maxX&&a.maxX>b.minX&&a.minY<b.maxY&&a.maxY>b.minY;
 const center=(b:Bounds):Point=>({x:(b.minX+b.maxX)/2,y:(b.minY+b.maxY)/2});
 
 /** Exact curve bounds for outlined glyphs with conservative stroke padding;
- * control-hull envelopes for other symbols and ribbons.
+ * exact curve envelopes for other symbols and ribbons.
  * Unknown live text cannot be measured reliably without font rendering. */
 export function decorationBounds(item:LetteringItem,all:LetteringItem[]):Bounds|null{
   if(item.kind==="text")return null;
   if(item.kind==="bridge"){
     const d=buildRibbonPath(item,all);
-    return d?boundsOf(outlineNodes(d)):null;
+    return d?pathEnvelope(precisePathBounds(d,(x,y)=>({x,y}))):null;
   }
   if(item.kind==="outline"){
     if(!item.pathData)return null;
@@ -36,7 +37,7 @@ export function decorationBounds(item:LetteringItem,all:LetteringItem[]):Bounds|
   }
   const d=item.kind==="haraka"?(item.markPathData||HARAKAT.find(m=>m.id===item.mark)?.path):ORNAMENTS.find(m=>m.id===item.ornament)?.path;
   if(!d)return null;
-  return boundsOf(outlineNodes(d).map(p=>glyphPointToWorld({...item,unitsPerEm:100},p.x-50,50-p.y)));
+  return pathEnvelope(precisePathBounds(d,(x,y)=>glyphPointToWorld({...item,unitsPerEm:100},x-50,50-y)));
 }
 export type DecorationPlacement={x:number;y:number;distance:number};
 export type PlacementResult={ok:true;options:DecorationPlacement[]}|{ok:false;reason:"selection"|"unsupported"|"space"};

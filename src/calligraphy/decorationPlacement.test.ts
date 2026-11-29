@@ -90,3 +90,19 @@ describe("precise decoration clearance on curved glyphs",()=>{
     }
   });
 });
+
+
+describe("exact bounds of curved decorations",()=>{
+  const curvedMark:LetteringItem={...mark,x:100,y:100,size:100,markPathData:"M0 0 C0 120 100 120 100 0 Z"};
+  it("measures the visible cubic extremum rather than the mark control hull",()=>{
+    expect(decorationBounds(curvedMark,[curvedMark])).toEqual({minX:50,minY:50,maxX:150,maxY:140});
+  });
+  it("uses transformed curve extrema for a rotated mark",()=>{
+    const rotated={...curvedMark,rotation:90};
+    const b=decorationBounds(rotated,[rotated])!;
+    expect(b.minX).toBeCloseTo(60,8);
+    expect(b.maxX).toBeCloseTo(150,8);
+    expect(b.minY).toBeCloseTo(50,8);
+    expect(b.maxY).toBeCloseTo(150,8);
+  });
+});

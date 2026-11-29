@@ -134,7 +134,12 @@ export function adjustOutlineRegionWidth(d: string, direction: MorphDirection, f
  */
 export function preciseGlyphBounds(item: LetteringItem): { x:number; y:number; width:number; height:number } | null {
   if (item.kind !== "outline" || !item.pathData) return null;
-  const segments = parseOutline(item.pathData);
+  return precisePathBounds(item.pathData,(x,y)=>glyphPointToWorld(item,x,y));
+}
+
+/** Tight bounds of an SVG outline under an affine coordinate mapping. */
+export function precisePathBounds(path:string,world:(x:number,y:number)=>CoordinatePair): { x:number; y:number; width:number; height:number } | null {
+  const segments = parseOutline(path);
   if (!segments?.length) return null;
   let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
   const include=(p:CoordinatePair)=>{
@@ -155,7 +160,6 @@ export function preciseGlyphBounds(item: LetteringItem): { x:number; y:number; w
     const s=Math.sqrt(disc);
     return [(-B-s)/(2*A),(-B+s)/(2*A)];
   };
-  const world=(x:number,y:number)=>glyphPointToWorld(item,x,y);
   let cursor:CoordinatePair|null=null, origin:CoordinatePair|null=null;
   for(const seg of segments){
     const v=seg.values;
