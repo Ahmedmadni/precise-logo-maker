@@ -29,3 +29,26 @@ describe("shared recomposition mapping",()=>{
     expect(mapRecomposedGlyphs([a,b],[]).size).toBe(0);
   });
 });
+
+
+describe("locally bounded recomposition fallback",()=>{
+  it("maps changed glyphs between reliable neighboring glyphs instead of distant free slots",()=>{
+    const a=g("a",0,10),b=g("b",1,20),c=g("c",2,30);
+    const distant=g("distant",0,90),na=g("na",1,10),nb=g("nb",2,99),nc=g("nc",3,30);
+    const result=mapRecomposedGlyphs([a,b,c],[distant,na,nb,nc]);
+    expect(result.get("b")).toBe(nb);
+  });
+  it("keeps collapsed interior segments near their known neighbors",()=>{
+    const a=g("a",0,10),b=g("b",1,20),c=g("c",2,30);
+    const na=g("na",0,10),nc=g("nc",1,30),extra=g("extra",2,99);
+    const result=mapRecomposedGlyphs([a,b,c],[na,nc,extra]);
+    expect(result.get("b")).toBe(nc);
+    expect(result.get("a")).toBe(na);
+    expect(result.get("c")).toBe(nc);
+  });
+  it("falls back safely when reliable glyph identities are reversed",()=>{
+    const a=g("a",0,10),b=g("b",1,20),c=g("c",2,30);
+    const nc=g("nc",0,30),nb=g("nb",1,99),na=g("na",2,10);
+    expect(mapRecomposedGlyphs([a,b,c],[nc,nb,na]).get("b")).toBe(nb);
+  });
+});
