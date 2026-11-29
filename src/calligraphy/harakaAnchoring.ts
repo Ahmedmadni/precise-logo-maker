@@ -6,7 +6,8 @@
  */
 import type { HarakaId, LetteringItem } from "./model";
 import { createHaraka, HARAKAT } from "./model";
-import { glyphPointToWorld, outlineNodes } from "./pathEditor";
+import { outlineNodes } from "./pathEditor";
+import { preciseGlyphBounds } from "./morph";
 
 export type MarkPlacement = "above" | "below";
 const BELOW = new Set<HarakaId>(["kasra", "tanween-kasr", "hamza-below", "subscript-alif", "small-yeh"]);
@@ -29,16 +30,13 @@ export const defaultCalligraphyGuides = (height: number): CalligraphyGuideSettin
 
 export function glyphWorldBounds(glyph: LetteringItem):
 { minX: number; minY: number; maxX: number; maxY: number } | null {
-  if (glyph.kind !== "outline" || !glyph.pathData) return null;
-  const nodes = outlineNodes(glyph.pathData);
-  if (!nodes.length) return null;
-  const points = nodes.map((p) => glyphPointToWorld(glyph, p.x, p.y));
-  return {
-    minX: Math.min(...points.map((p) => p.x)),
-    maxX: Math.max(...points.map((p) => p.x)),
-    minY: Math.min(...points.map((p) => p.y)),
-    maxY: Math.max(...points.map((p) => p.y)),
-  };
+  // Use the actual transformed Bézier extrema, not the control polygon.
+  // Controls can extend far beyond the visible ink and displace auto marks.
+  const bounds = preciseGlyphBounds(glyph);
+  if (!bounds) return null;
+  const maxX = bounds.x + bounds.width, maxY = bounds.y + bounds.height;
+  if (![maxX, maxY].every(Number.isFinite)) return null;
+  return { minX: bounds.x, minY: bounds.y, maxX, maxY };
 }
 const realSize = (item: LetteringItem) => Math.max(1, Math.min(250, item.size));
 // SVG mark paths use a 100-unit square, centered at the item origin.
