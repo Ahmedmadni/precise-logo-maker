@@ -4,7 +4,7 @@ import {decorationBounds} from "./decorationPlacement";
 export type TierStyle="balanced"|"pyramid"|"cascade";
 export type TierOptions={rows:number;style:TierStyle;horizontalGap:number;verticalGap:number;stagger:number};
 export type TierResult={ok:true;items:LetteringItem[];blocks:number;rows:number;changed:boolean}|{ok:false;reason:"selection"|"partial-word"|"bridge"|"invalid"|"overlap"};
-type Block={id:string;glyphs:LetteringItem[];x:number;y:number;width:number;height:number};
+type Block={id:string;glyphs:LetteringItem[];x:number;y:number;width:number;height:number;above:number;below:number};
 
 export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],options:TierOptions):TierResult{
   const selected=new Set(ids), {rows,style,horizontalGap,verticalGap,stagger}=options;
@@ -26,7 +26,13 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     const boxes=members.map(g=>decorationBounds(g,items));
     if(boxes.some(b=>!b||![b.minX,b.minY,b.maxX,b.maxY].every(Number.isFinite)||b.maxX<=b.minX||b.maxY<=b.minY))return {ok:false,reason:"invalid"};
     const minX=Math.min(...boxes.map(b=>b!.minX)),minY=Math.min(...boxes.map(b=>b!.minY)),maxX=Math.max(...boxes.map(b=>b!.maxX)),maxY=Math.max(...boxes.map(b=>b!.maxY));
-    blocks.push({id,glyphs:members,x:minX,y:minY,width:maxX-minX,height:maxY-minY});
+    const memberIds=new Set(members.map(g=>g.id));
+    const marks=items.filter(i=>!i.hidden&&i.kind==="haraka"&&!!i.attachedToGlyphId&&memberIds.has(i.attachedToGlyphId));
+    const markBoxes=marks.map(m=>decorationBounds(m,items));
+    if(markBoxes.some(b=>!b||![b.minX,b.minY,b.maxX,b.maxY].every(Number.isFinite)))return {ok:false,reason:"invalid"};
+    const above=Math.max(0,...markBoxes.map(b=>minY-b!.minY));
+    const below=Math.max(0,...markBoxes.map(b=>b!.maxY-maxY));
+    blocks.push({id,glyphs:members,x:minX,y:minY,width:maxX-minX,height:maxY-minY,above,below});
   }
   // Read rows from top to bottom, words from right to left. A shared
   // center band prevents reapplying a preset from interleaving existing rows.
@@ -41,7 +47,7 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
   }
   blocks.splice(0,blocks.length,...bands.flatMap(b=>b.blocks.sort((a,b)=>(b.x+b.width/2)-(a.x+a.width/2)||a.id.localeCompare(b.id))));
   const cx=(Math.min(...blocks.map(b=>b.x))+Math.max(...blocks.map(b=>b.x+b.width)))/2;
-  const cy=(Math.min(...blocks.map(b=>b.y))+Math.max(...blocks.map(b=>b.y+b.height)))/2;
+  const cy=(Math.min(...blocks.map(b=>b.y-b.above))+Math.max(...blocks.map(b=>b.y+b.height+b.below)))/2;
   const counts=Array(rows).fill(1) as number[];
   for(let i=rows;i<blocks.length;i++){
     if(style==="pyramid"){
@@ -51,9 +57,17 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     }else counts[(i-rows)%rows]!++;
   }
   let cursor=0;
-  const tiers=counts.map(n=>{const r=blocks.slice(cursor,cursor+n);cursor+=n;return {blocks:r,height:Math.max(...r.map(b=>b.height)),width:r.reduce((s,b)=>s+b.width,0)+horizontalGap*(n-1)};});
+  const tiers=counts.map(n=>{
+    const r=blocks.slice(cursor,cursor+n);cursor+=n;
+    const height=Math.max(...r.map(b=>b.height));
+    // Center the letter bodies as before, then reserve room above/below
+    // for attached marks without independently repositioning them.
+    const above=Math.max(0,...r.map(b=>b.above-(height-b.height)/2));
+    const below=Math.max(0,...r.map(b=>b.below-(height-b.height)/2));
+    return {blocks:r,height,above,below,width:r.reduce((s,b)=>s+b.width,0)+horizontalGap*(n-1)};
+  });
   if(tiers.slice(1).some((t,i)=>verticalGap<=-Math.min(t.height,tiers[i]!.height)))return {ok:false,reason:"overlap"};
-  const height=tiers.reduce((s,t)=>s+t.height,0)+verticalGap*(rows-1);
+  const height=tiers.reduce((s,t)=>s+t.height+t.above+t.below,0)+verticalGap*(rows-1);
   // Staggered rows of unequal widths need not have a symmetric envelope.
   // Center the planned envelope, rather than the average row center, so
   // applying the same cascade again cannot drift across the artboard.
@@ -67,11 +81,11 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
     const tier=tiers[r]!,rowCenter=cx+rowShifts[r]!-centerCorrection;
     let x=rowCenter+tier.width/2;
     for(const block of tier.blocks){
-      const delta={x:x-block.width-block.x,y:y+(tier.height-block.height)/2-block.y};
+      const delta={x:x-block.width-block.x,y:y+tier.above+(tier.height-block.height)/2-block.y};
       for(const g of block.glyphs)offsets.set(g.id,delta);
       x-=block.width+horizontalGap;
     }
-    y+=tier.height+verticalGap;
+    y+=tier.above+tier.height+tier.below+verticalGap;
   }
   for(const i of items)if(i.kind==="bridge"&&!i.hidden&&i.ribbon){
     const a=offsets.get(i.ribbon.sourceGlyphId)??{x:0,y:0},b=offsets.get(i.ribbon.targetGlyphId)??{x:0,y:0};
