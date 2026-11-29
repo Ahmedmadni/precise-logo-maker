@@ -8,6 +8,7 @@ export type BooleanOp = "union" | "subtract" | "intersect" | "exclude";
 
 export const BOOLEAN_TOLERANCE=0.25;
 const MAX_RING_POINTS=50000;
+const MAX_TOTAL_POINTS=100000; // bounded work across the entire selection and result
 const finite=(p:Point)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
 const midpoint=(a:Point,b:Point):Point=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 
@@ -87,15 +88,28 @@ export type BooleanResult =
 export function booleanGeometryChecked(shapes:Geometry[],op:BooleanOp):BooleanResult{
   if(shapes.length<2)return {ok:false,reason:"selection"};
   if(shapes.length>100)return {ok:false,reason:"complexity"};
-  const polys=shapes.map(toPolygon);
-  if(polys.some(p=>p===null))return {ok:false,reason:"invalid"};
-  const [head,...rest]=polys as Geom[];
+  const polys:Geom[]=[];
+  let inputPoints=0;
+  for(const shape of shapes){
+    const poly=toPolygon(shape);
+    if(!poly)return {ok:false,reason:"invalid"};
+    // toPolygon creates a single polygon, including its closing coordinates.
+    for(const ring of poly as number[][][])inputPoints+=ring.length;
+    if(inputPoints>MAX_TOTAL_POINTS)return {ok:false,reason:"complexity"};
+    polys.push(poly);
+  }
+  const [head,...rest]=polys;
   if(!head)return {ok:false,reason:"selection"};
   try{
     const result=RUNNERS[op](head,...rest);
     if(!result.length)return {ok:false,reason:"empty"};
     const out:PathGeometry[]=[];
+    let outputPoints=0;
     for(const poly of result){
+      const count=poly.reduce((sum,ring)=>sum+Math.max(0,ring.length-1),0);
+      outputPoints+=count;
+      // Match the compound-path limits used by the .logo project parser.
+      if(poly.length>1001||count>MAX_RING_POINTS||outputPoints>MAX_TOTAL_POINTS)return {ok:false,reason:"complexity"};
       const rings=poly.map(r=>r.slice(0,-1).map(([x,y])=>({x,y})));
       const [points,...holes]=rings;
       if(!points||rings.some(r=>r.length<3||r.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))))return {ok:false,reason:"invalid"};
