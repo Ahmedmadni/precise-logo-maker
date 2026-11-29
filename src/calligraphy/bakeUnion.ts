@@ -14,9 +14,16 @@ const format = (n: number) => Number(n.toFixed(3)).toString();
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point): Point => ({ x: (a.x+b.x)/2, y: (a.y+b.y)/2 });
 const linear = (a: Point,b:Point,t:number): Point => ({ x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t });
-const area = (points: Point[]) => points.reduce((total,p,i) => {
-  const n=points[(i+1)%points.length]!; return total + p.x*n.y-n.x*p.y;
-},0)/2;
+// Translate to a local origin before computing cross products, avoiding
+// cancellation of large absolute coordinates for small distant contours.
+const area = (points: Point[]) => {
+  const origin=points[0];
+  if(!origin)return 0;
+  return points.reduce((total,p,i)=>{
+    const n=points[(i+1)%points.length]!;
+    return total+(p.x-origin.x)*(n.y-origin.y)-(n.x-origin.x)*(p.y-origin.y);
+  },0)/2;
+};
 const safe = (p: Point) => Number.isFinite(p.x) && Number.isFinite(p.y) &&
   Math.abs(p.x)<=100000 && Math.abs(p.y)<=100000;
 const pointSegmentDistance = (p: Point,a: Point,b: Point) => {
@@ -359,16 +366,20 @@ export function analyzeInkBalance(items:LetteringItem[],ids:readonly string[]):I
     let mass=0,mx=0,my=0,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,count=0;
     for(const poly of geo)for(let j=0;j<poly.length;j++){
       const ring=poly[j]!;
+      const origin=ring[0];
+      if(!origin)continue;
       let twice=0,cx=0,cy=0;
       for(let k=0;k<ring.length-1;k++){
-        const a=ring[k]!,b=ring[k+1]!,cross=a[0]*b[1]-b[0]*a[1];
-        twice+=cross;cx+=(a[0]+b[0])*cross;cy+=(a[1]+b[1])*cross;
+        const a=ring[k]!,b=ring[k+1]!;
+        const ax=a[0]-origin[0],ay=a[1]-origin[1],bx=b[0]-origin[0],by=b[1]-origin[1];
+        const cross=ax*by-bx*ay;
+        twice+=cross;cx+=(ax+bx)*cross;cy+=(ay+by)*cross;
         minX=Math.min(minX,a[0]);minY=Math.min(minY,a[1]);maxX=Math.max(maxX,a[0]);maxY=Math.max(maxY,a[1]);
         if(++count>40000)return {ok:false,reason:"complexity"};
       }
       if(Math.abs(twice)<=1e-9)continue;
       const signed=(j===0?1:-1)*Math.abs(twice)/2;
-      mass+=signed;mx+=signed*cx/(3*twice);my+=signed*cy/(3*twice);
+      mass+=signed;mx+=signed*(origin[0]+cx/(3*twice));my+=signed*(origin[1]+cy/(3*twice));
     }
     const width=maxX-minX,height=maxY-minY;
     if(![mass,mx,my,width,height].every(Number.isFinite)||mass<=0||width<=0||height<=0)return {ok:false,reason:"unsupported"};
