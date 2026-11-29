@@ -289,3 +289,29 @@ describe("adaptive ribbon taper resolution",()=>{
     expect(ribbonRenderSteps(spec)).toBe(64);
   });
 });
+
+
+describe("ribbon endpoint remapping with reordered layers", () => {
+  it("uses the shaped sequence rather than the drawing order", () => {
+    const a={...source,glyphIndex:0}, b={...target,glyphIndex:1};
+    const bridge=createRibbonLink(a,b)!;
+    const newA={...a,id:"new-a"}, newB={...b,id:"new-b"};
+    const result=remapRibbons([b,a,bridge],[newA,newB,bridge],"w1");
+    const link=result.find(item=>item.id===bridge.id)?.ribbon;
+    expect(link?.sourceGlyphId).toBe(newA.id);
+    expect(link?.targetGlyphId).toBe(newB.id);
+  });
+  it("keeps surviving endpoint IDs even when an extra slot is introduced",()=>{
+    const a={...source,glyphIndex:0}, b={...target,glyphIndex:1};
+    const bridge=createRibbonLink(a,b)!;
+    const extra={...glyph("extra",500,250),glyphIndex:2};
+    const result=remapRibbons([a,b,bridge],[extra,b,a,bridge],"w1");
+    expect(result.find(item=>item.id===bridge.id)?.ribbon).toEqual(bridge.ribbon);
+  });
+  it("retains ordered rank fallback for older groups without explicit slots",()=>{
+    const bridge=createRibbonLink(source,target)!;
+    const a={...source,id:"replacement-a"},b={...target,id:"replacement-b"};
+    const result=remapRibbons([source,target,bridge],[a,b,bridge],"w1");
+    expect(result.find(item=>item.id===bridge.id)?.ribbon).toMatchObject({sourceGlyphId:a.id,targetGlyphId:b.id});
+  });
+});
