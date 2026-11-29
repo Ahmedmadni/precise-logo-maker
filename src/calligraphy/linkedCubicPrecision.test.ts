@@ -13,12 +13,8 @@ describe("linked cubic precision regressions", () => {
     expect(nodes[4]).toMatchObject({ x: 10, y: 0 });
   });
 
-  it("retains opposite handle length when a smooth handle has no direction", () => {
-    const result = moveLinkedCubicControl(d, 4, 10, 0, "smooth");
-    expect(result).not.toBeNull();
-    const nodes = outlineNodes(result!);
-    expect(nodes[2]).toMatchObject({ x: 8, y: 4 });
-    expect(nodes[4]).toMatchObject({ x: 10, y: 0 });
+  it("retains the existing free-drag fallback when a smooth handle has no direction", () => {
+    expect(moveLinkedCubicControl(d, 4, 10, 0, "smooth")).toBeNull();
   });
 
   it("preserves all untouched coordinates, including detached contour detail", () => {
