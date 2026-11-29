@@ -1,5 +1,5 @@
 import type { LetteringItem } from "./model";
-import { isValidRibbon, sampleRibbon, type RibbonLink } from "./ribbonJoin";
+import { isValidRibbon, sampleRibbon, ribbonRenderSteps, type RibbonLink } from "./ribbonJoin";
 
 type Point={x:number;y:number};
 const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -15,7 +15,7 @@ export function strictSegmentIntersection(a:Point,b:Point,c:Point,d:Point): bool
     (r>eps&&s < -eps || r < -eps&&s>eps);
 }
 
-/** Count crossings of the sampled ribbon's two long edges.
+/** Count unique crossings of the sampled ribbon's long edges and end caps.
  * This is a preflight warning, not a proof that its curved SVG Bézier edges
  * will be free of all self-intersections between samples. */
 export function ribbonEdgeCrossings(
@@ -25,7 +25,8 @@ export function ribbonEdgeCrossings(
   let crosses=0;
   const test=(a:Point[],b:Point[],same:boolean)=>{
     for(let i=0;i<a.length-1;i++)for(let j=0;j<b.length-1;j++){
-      if(same && Math.abs(i-j)<=1)continue;
+      // Each unordered self-intersection is counted exactly once.
+      if(same && j<=i+1)continue;
       if(strictSegmentIntersection(a[i]!,a[i+1]!,b[j]!,b[j+1]!))
         crosses++;
     }
@@ -33,6 +34,14 @@ export function ribbonEdgeCrossings(
   test(left,left,true);
   test(right,right,true);
   test(left,right,false);
+  // The filled SVG ribbon also has two straight end caps. A long edge
+  // can cross a cap even when the two sampled long edges never cross.
+  const first=[left[0]!,right[0]!],last=[left.at(-1)!,right.at(-1)!];
+  test(left,first,false);
+  test(right,first,false);
+  test(left,last,false);
+  test(right,last,false);
+  test(first,last,false);
   return crosses;
 }
 export interface RibbonSafety {
@@ -47,7 +56,8 @@ export interface RibbonSafety {
 export function analyzeRibbonSafety(
   bridge:LetteringItem, all:LetteringItem[],
 ):RibbonSafety|null {
-  const samples=sampleRibbon(bridge,all,48);
+  const steps=bridge.ribbon?Math.max(48,ribbonRenderSteps(bridge.ribbon)):48;
+  const samples=sampleRibbon(bridge,all,steps);
   if(!samples)return null;
   const first=samples[0]!.center,last=samples.at(-1)!.center;
   const distance=Math.hypot(last.x-first.x,last.y-first.y);
