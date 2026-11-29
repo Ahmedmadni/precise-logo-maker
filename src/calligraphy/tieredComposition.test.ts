@@ -118,3 +118,30 @@ describe("asymmetric cascade centering",()=>{
     }
   });
 });
+
+
+describe("attached mark clearance between tiers",()=>{
+  const a=glyph("a",120,50),b=glyph("b",60,50);
+  const upper:LetteringItem={id:"upper",kind:"haraka",x:62,y:22,size:20,rotation:0,color:"#000",mark:"fatha",attachedToGlyphId:"b",anchorMode:"manual"};
+  const lower:LetteringItem={id:"lower",kind:"haraka",x:122,y:78,size:20,rotation:0,color:"#000",mark:"kasra",attachedToGlyphId:"a",anchorMode:"manual"};
+  it("reserves vertical clearance for protruding marks without changing manual offsets",()=>{
+    const items=[a,b,upper,lower];
+    const result=composeGlyphTiers(items,["a","b"],options);
+    if(!result.ok)throw Error(result.reason);
+    const [ga,gb,ma,mb]=result.items;
+    const boxes=result.items.map(i=>decorationBounds(i,result.items)!);
+    expect(Math.min(boxes[1]!.minY,boxes[2]!.minY)-Math.max(boxes[0]!.maxY,boxes[3]!.maxY)).toBeCloseTo(options.verticalGap,8);
+    expect(ma!.y-gb!.y).toBeCloseTo(upper.y-b.y,8);
+    expect(mb!.y-ga!.y).toBeCloseTo(lower.y-a.y,8);
+    expect(ma!.anchorMode).toBe("manual");
+    expect(mb!.anchorMode).toBe("manual");
+    const again=composeGlyphTiers(result.items,["a","b"],options);
+    if(!again.ok)throw Error(again.reason);
+    expect(again.changed).toBe(false);
+  });
+  it("does not reserve space for hidden marks",()=>{
+    const result=composeGlyphTiers([a,b,{...upper,hidden:true},{...lower,hidden:true}],["a","b"],options);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.items[1]!.y-result.items[0]!.y).toBeCloseTo(15,8);
+  });
+});
