@@ -134,3 +134,20 @@ describe("shared desktop and Android Arabic inspector navigation",()=>{
     }finally{useStudio.setState(previous,true);}
   });
 });
+
+describe("direct composition shortcut",()=>{
+  it("opens the composition workspace without activating node tools or mutating the document",()=>{
+    const previous=useStudio.getState();
+    try{
+      useStudio.setState({doc,selectedLetteringId:first.id,workspaceSection:"layers",
+        glyphInspectorTab:"basic",tool:"select",editGlyphNodes:false,editGlyphContours:false,
+        editJoinAnchors:false,letteringPreview:null,joinGuide:null,past:[],future:[]});
+      useStudio.getState().setWorkspaceSection("edit");
+      useStudio.getState().setGlyphInspectorTab("composition");
+      expect(useStudio.getState()).toMatchObject({workspaceSection:"edit",glyphInspectorTab:"composition",
+        tool:"select",editGlyphNodes:false,editGlyphContours:false,editJoinAnchors:false});
+      expect(useStudio.getState().doc).toBe(doc);
+      expect(useStudio.getState().past).toHaveLength(0);
+    }finally{useStudio.setState(previous,true);}
+  });
+});
