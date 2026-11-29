@@ -347,3 +347,26 @@ describe("precise ribbon handle editing",()=>{
     expect(ribbonHandleDragPatch(base.ribbon!,geo,"end-width",far)).toEqual({endWidth:150});
   });
 });
+
+
+describe("ribbon vector coordinate precision",()=>{
+  it("preserves sampled start-cap coordinates without premature rounding",()=>{
+    const a={...source,x:source.x+0.00012345,y:source.y+0.00023456};
+    const bridge=createRibbonLink(a,target)!;
+    const first=sampleRibbon(bridge,[a,target],ribbonRenderSteps(bridge.ribbon!))![0]!;
+    const d=buildRibbonPath(bridge,[a,target])!;
+    const tokens=d.split(/\s+/);
+    expect(Number(tokens[1])).toBe(first.center.x+first.normal.x*first.width/2);
+    expect(Number(tokens[2])).toBe(first.center.y+first.normal.y*first.width/2);
+  });
+  it("reflects tiny translations in the generated path",()=>{
+    const bridge=createRibbonLink(source,target)!;
+    const delta=0.0000123;
+    const a={...source,x:source.x+delta},b={...target,x:target.x+delta};
+    const before=buildRibbonPath(bridge,[source,target])!;
+    const after=buildRibbonPath(bridge,[a,b])!;
+    expect(after).not.toBe(before);
+    expect(Number(after.split(/\s+/)[1])-Number(before.split(/\s+/)[1])).toBeCloseTo(delta,10);
+    expect(letteringSvg(bridge,[a,b])).toContain(after);
+  });
+});
