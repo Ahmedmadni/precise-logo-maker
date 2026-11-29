@@ -8,11 +8,20 @@ const finite=(p:Point)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
  * handled at the caller, and near-tangent contacts are not false positives. */
 export function strictSegmentIntersection(a:Point,b:Point,c:Point,d:Point): boolean {
   if (![a,b,c,d].every(finite))return false;
-  const p=cross(a,b,c),q=cross(a,b,d),r=cross(c,d,a),s=cross(c,d,b);
-  const scale=Math.max(1,Math.hypot(b.x-a.x,b.y-a.y),Math.hypot(d.x-c.x,d.y-c.y));
-  const eps=1e-9*scale*scale;
-  return (p>eps&&q < -eps || p < -eps&&q>eps) &&
-    (r>eps&&s < -eps || r < -eps&&s>eps);
+  // Use independent orientation tolerances for the two segments. A
+  // global squared length suppresses real crossings of a short segment
+  // with a much longer one. The roundoff term tracks the actual products.
+  const side=(u:Point,v:Point,w:Point)=>{
+    const dx=v.x-u.x,dy=v.y-u.y;
+    const length=Math.hypot(dx,dy);
+    if(!Number.isFinite(length)||length===0)return 0;
+    const x=dx*(w.y-u.y),y=dy*(w.x-u.x);
+    const value=cross(u,v,w);
+    const eps=1e-9*length+8*Number.EPSILON*(Math.abs(x)+Math.abs(y));
+    return value>eps?1:value < -eps?-1:0;
+  };
+  return side(a,b,c)*side(a,b,d)===-1 &&
+    side(c,d,a)*side(c,d,b)===-1;
 }
 
 /** Count unique crossings of the sampled ribbon's long edges and end caps.
