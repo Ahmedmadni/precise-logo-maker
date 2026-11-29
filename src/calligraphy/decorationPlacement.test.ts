@@ -67,3 +67,26 @@ describe("batch decoration arrangement",()=>{
     expect(result).not.toHaveProperty("items");
   });
 });
+
+
+describe("precise decoration clearance on curved glyphs",()=>{
+  const curved:LetteringItem={...glyph,pathData:"M0 0 C0 120 40 120 40 0 Z"};
+  it("uses the actual cubic extremum instead of its control hull",()=>{
+    expect(decorationBounds(curved,[curved])).toEqual({minX:100,minY:10,maxX:140,maxY:100});
+  });
+  it("retains conservative padding for thick outlined glyphs",()=>{
+    const thick={...curved,weight:4};
+    expect(decorationBounds(thick,[thick])).toEqual({minX:96,minY:6,maxX:144,maxY:104});
+  });
+  it("allows an attached mark in visible space above a curve with a tall control hull",()=>{
+    const g={...curved,y:125};
+    const result=suggestDecorationPositions([g,mark],"m",board,4);
+    expect(result.ok).toBe(true);
+    if(result.ok){
+      const p=result.options[0]!;
+      const b=decorationBounds({...mark,x:p.x,y:p.y},[g,mark])!;
+      expect(b.minY).toBeGreaterThanOrEqual(0);
+      expect(b.maxY).toBeCloseTo(31,8);
+    }
+  });
+});

@@ -1,6 +1,7 @@
 import {HARAKAT,ORNAMENTS,type LetteringItem} from "./model";
 import {glyphPointToWorld,outlineNodes} from "./pathEditor";
 import {isBelowMark} from "./harakaAnchoring";
+import {preciseGlyphBounds} from "./morph";
 import {buildRibbonPath} from "./ribbonJoin";
 import type {Bounds,Point} from "../core/geometry/types";
 
@@ -13,7 +14,8 @@ const shifted=(b:Bounds,x:number,y:number):Bounds=>({minX:b.minX+x,minY:b.minY+y
 const overlap=(a:Bounds,b:Bounds)=>a.minX<b.maxX&&a.maxX>b.minX&&a.minY<b.maxY&&a.maxY>b.minY;
 const center=(b:Bounds):Point=>({x:(b.minX+b.maxX)/2,y:(b.minY+b.maxY)/2});
 
-/** Conservative control-hull envelopes, including rotated/skewed symbols.
+/** Exact curve bounds for outlined glyphs with conservative stroke padding;
+ * control-hull envelopes for other symbols and ribbons.
  * Unknown live text cannot be measured reliably without font rendering. */
 export function decorationBounds(item:LetteringItem,all:LetteringItem[]):Bounds|null{
   if(item.kind==="text")return null;
@@ -23,11 +25,14 @@ export function decorationBounds(item:LetteringItem,all:LetteringItem[]):Bounds|
   }
   if(item.kind==="outline"){
     if(!item.pathData)return null;
-    const b=boundsOf(outlineNodes(item.pathData).map(p=>glyphPointToWorld(item,p.x,p.y)));
+    const curve=preciseGlyphBounds(item);
+    if(!curve)return null;
+    const b={minX:curve.x,minY:curve.y,maxX:curve.x+curve.width,maxY:curve.y+curve.height};
+    if(![b.minX,b.minY,b.maxX,b.maxY].every(Number.isFinite))return null;
     const bounded=(v:number|undefined,fallback:number,min:number,max:number)=>Number.isFinite(v)?Math.max(min,Math.min(max,v!)):fallback;
     const scale=Math.max(1,Math.abs(bounded(item.scaleX,1,-20,20)),Math.abs(bounded(item.scaleY,1,-20,20)));
     const shear=(v:number|undefined)=>1+Math.abs(Math.tan(bounded(v,0,-60,60)*Math.PI/180));
-    return b?inflate(b,bounded(item.weight,0,0,20)*scale*shear(item.skewX)*shear(item.skewY)):null;
+    return inflate(b,bounded(item.weight,0,0,20)*scale*shear(item.skewX)*shear(item.skewY));
   }
   const d=item.kind==="haraka"?(item.markPathData||HARAKAT.find(m=>m.id===item.mark)?.path):ORNAMENTS.find(m=>m.id===item.ornament)?.path;
   if(!d)return null;
