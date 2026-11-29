@@ -1,5 +1,4 @@
 import type {LetteringItem} from "./model";
-import {preciseGlyphBounds} from "./morph";
 import {decorationBounds} from "./decorationPlacement";
 
 export type TierStyle="balanced"|"pyramid"|"cascade";
@@ -22,9 +21,11 @@ export function composeGlyphTiers(items:LetteringItem[],ids:readonly string[],op
   if(groups.size<rows||groups.size>24)return {ok:false,reason:"selection"};
   const blocks:Block[]=[];
   for(const [id,members] of groups){
-    const boxes=members.map(preciseGlyphBounds);
-    if(boxes.some(b=>!b||!Number.isFinite(b.x)||!Number.isFinite(b.y)||b.width<=0||b.height<=0))return {ok:false,reason:"invalid"};
-    const minX=Math.min(...boxes.map(b=>b!.x)),minY=Math.min(...boxes.map(b=>b!.y)),maxX=Math.max(...boxes.map(b=>b!.x+b!.width)),maxY=Math.max(...boxes.map(b=>b!.y+b!.height));
+    // Use the same stroke-aware envelope as the artboard-fit check.
+    // This prevents positive layout gaps from disappearing on thick glyphs.
+    const boxes=members.map(g=>decorationBounds(g,items));
+    if(boxes.some(b=>!b||![b.minX,b.minY,b.maxX,b.maxY].every(Number.isFinite)||b.maxX<=b.minX||b.maxY<=b.minY))return {ok:false,reason:"invalid"};
+    const minX=Math.min(...boxes.map(b=>b!.minX)),minY=Math.min(...boxes.map(b=>b!.minY)),maxX=Math.max(...boxes.map(b=>b!.maxX)),maxY=Math.max(...boxes.map(b=>b!.maxY));
     blocks.push({id,glyphs:members,x:minX,y:minY,width:maxX-minX,height:maxY-minY});
   }
   // Read rows from top to bottom, words from right to left. A shared
