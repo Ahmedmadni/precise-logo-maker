@@ -68,7 +68,8 @@ export function linkedCubicControl(d: string, nodeId: number):
   return { control, opposite, anchor };
 }
 
-const format = (n: number) => Number(n.toFixed(3)).toString();
+// Preserve the precision of untouched contours and the shared anchor.
+const format = (n: number) => String(n);
 
 /** Link tangent directions dynamically rather than performing a one-time
  * smooth/symmetric operation. Smooth retains opposite handle's old length;
@@ -91,11 +92,14 @@ export function moveLinkedCubicControl(
   const old = pt(other, opposite.pair * 2);
   const dx = x - anchor.x, dy = y - anchor.y;
   const length = Math.hypot(dx, dy);
-  if (length < 1e-5) return null; // a zero-length tangent has no direction
+  // Symmetry is well-defined even when both handles collapse to the anchor.
+  // Preserve the smooth-mode fallback when no tangent direction exists.
+  if (mode === "smooth" && length < 1e-5) return null;
   const originalLength = dist(anchor, old);
-  const radius = mode === "symmetric" ? length : originalLength;
-  const pairX = anchor.x - dx / length * radius;
-  const pairY = anchor.y - dy / length * radius;
+  const pairX = mode === "symmetric" ? anchor.x - dx
+    : anchor.x - dx / length * originalLength;
+  const pairY = mode === "symmetric" ? anchor.y - dy
+    : anchor.y - dy / length * originalLength;
   if (!finite(pairX) || !finite(pairY)) return null;
   handle.values[control.pair * 2] = x;
   handle.values[control.pair * 2 + 1] = y;
