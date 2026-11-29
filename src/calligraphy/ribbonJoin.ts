@@ -217,13 +217,20 @@ const cubicEdge = (points: { x: number; y: number }[]) => {
   return d;
 };
 
-/** Spend more samples only on high-curvature / angled joins, retaining
+/** Spend more samples on curved, angled or strongly tapered joins, retaining
  * the legacy 16-point resolution for simple straight connections. */
 export function ribbonRenderSteps(spec: RibbonLink): number {
   if (!isValidRibbon(spec)) return 16;
+  // Strong taper and biased easing also bend the two ribbon edges, even
+  // when the centerline is straight. Spend samples on that geometry too.
+  const taper = Math.abs(spec.endWidth - spec.startWidth) /
+    Math.max(spec.startWidth, spec.endWidth);
+  const easing = Math.abs(spec.widthEase ?? 0);
+  const tensionVariation = Math.max(0, Math.abs(spec.tension - 1 / 3) - 0.05);
   const complexity = Math.abs(spec.curvature) * 2 +
     (Math.abs(spec.startAngle ?? 0) + Math.abs(spec.endAngle ?? 0)) / 140 +
-    (spec.nibContrast ?? 0) * 0.5;
+    (spec.nibContrast ?? 0) * 0.5 +
+    taper * (0.75 + 0.75 * easing + tensionVariation);
   return Math.min(64, 16 + 8 * Math.ceil(complexity * 2));
 }
 
