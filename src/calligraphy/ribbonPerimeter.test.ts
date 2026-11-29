@@ -1,5 +1,7 @@
 import {describe,it,expect} from "vitest";
-import {ribbonEdgeCrossings, strictSegmentIntersection} from "./ribbonSafety";
+import {ribbonEdgeCrossings, strictSegmentIntersection, analyzeRibbonSafety, suggestRibbonSafetyAdjustment} from "./ribbonSafety";
+import {createRibbonLink} from "./ribbonJoin";
+import type {LetteringItem} from "./model";
 
 const points=(values: number[][])=>values.map(([x,y])=>({x:x!,y:y!}));
 
@@ -39,5 +41,28 @@ describe("crossing tolerance across different segment scales",()=>{
     const a={x:90000,y:90000},b={x:100000,y:90000};
     expect(strictSegmentIntersection(a,b,{x:95000,y:89999.999995},{x:95000,y:90000.000005})).toBe(true);
     expect(strictSegmentIntersection(a,b,{x:95000,y:90000.000005},{x:95000,y:90000.00001})).toBe(false);
+  });
+});
+
+
+describe("tension-first ribbon correction",()=>{
+  const glyph=(id:string,x:number):LetteringItem=>({id,kind:"outline",x,y:0,size:100,rotation:0,color:"#000000",unitsPerEm:1000,pathData:"M0 0 L100 0 L100 100 Z",joinAnchors:{entry:{x:0,y:0},exit:{x:0,y:0}}});
+  it("repairs sharp turns from short handles without changing bend or cap angles and widths",()=>{
+    const a=glyph("a",0),b=glyph("b",100);
+    const base=createRibbonLink(a,b)!;
+    const spec={...base.ribbon!,tension:0.05,curvature:0.5,startAngle:70,endAngle:70,startWidth:0.8,endWidth:0.8,nibContrast:0};
+    const bridge={...base,ribbon:spec};
+    const initial=analyzeRibbonSafety(bridge,[a,b])!;
+    expect(initial.sharpTurns).toBeGreaterThan(0);
+    const suggestion=suggestRibbonSafetyAdjustment(bridge,[a,b])!;
+    expect(suggestion.ribbon.tension).toBeGreaterThan(spec.tension);
+    expect(suggestion.after.needsReview).toBe(false);
+    expect(suggestion.ribbon).toMatchObject({curvature:spec.curvature,startAngle:70,endAngle:70,startWidth:0.8,endWidth:0.8});
+    expect(bridge.ribbon.tension).toBe(0.05);
+  });
+  it("does not propose a tension change for an already safe straight ribbon",()=>{
+    const a=glyph("a",0),b=glyph("b",100),bridge=createRibbonLink(a,b)!;
+    expect(analyzeRibbonSafety(bridge,[a,b])?.needsReview).toBe(false);
+    expect(suggestRibbonSafetyAdjustment(bridge,[a,b])).toBeNull();
   });
 });
