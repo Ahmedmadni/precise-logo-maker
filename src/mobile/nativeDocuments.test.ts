@@ -59,7 +59,8 @@ describe("Android document bridge", () => {
     const original = doc();
     bridge.saveFile.mockResolvedValue({ saved: true });
     expect(await saveAndroidProject(original)).toBe(true);
-    const payload = bridge.saveFile.mock.calls[0][0];
+    const payload = bridge.saveFile.mock.calls[0]?.[0];
+    if (!payload) throw new Error("Expected native save payload");
     expect(payload.filename).toBe("design.logo");
     expect(payload.mimeType).toBe("application/json");
     const content = Buffer.from(payload.base64, "base64").toString("utf8");
