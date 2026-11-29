@@ -142,10 +142,23 @@ export function combineGlyphLibrary(
   if (existing.length > GLYPH_LIBRARY_LIMIT || incoming.length > GLYPH_LIBRARY_LIMIT) return null;
   const result = [...existing];
   const usedIds = new Set(existing.map((item) => item.id));
-  const key = (item: GlyphLibraryEntry) =>
-    [item.pathData, item.unitsPerEm, item.sourceText ?? "", item.glyphIndex ?? ""].join("|");
-  const seen = new Set(result.map(key));
   if (!existing.every(validateGlyphLibraryEntry)) return null;
+  // A different optical treatment, fill rule or joining preset is a useful
+  // variant even when the underlying path is identical. Ignore only labels,
+  // timestamps and IDs; normalize optional defaults and object key order.
+  const key = (item: GlyphLibraryEntry) => {
+    const a = item.appearance;
+    const entry = item.joinAnchors?.entry, exit = item.joinAnchors?.exit;
+    return JSON.stringify([
+      item.pathData, item.unitsPerEm, item.sourceText ?? "", item.glyphIndex ?? null,
+      item.sourceFont ?? "", item.savedSize, item.fillRule ?? "nonzero",
+      a?.rotation ?? 0, a?.scaleX ?? 1, a?.scaleY ?? 1, a?.skewX ?? 0, a?.skewY ?? 0,
+      a?.weight ?? 0, a?.color.toLowerCase() ?? null,
+      entry ? [entry.x,entry.y] : null, exit ? [exit.x,exit.y] : null,
+      Object.entries(item.contourRoles ?? {}).sort(([a],[b])=>a.localeCompare(b)),
+    ]);
+  };
+  const seen = new Set(result.map(key));
   for (const entry of incoming) {
     if (!validateGlyphLibraryEntry(entry)) return null;
     if (seen.has(key(entry))) continue;
