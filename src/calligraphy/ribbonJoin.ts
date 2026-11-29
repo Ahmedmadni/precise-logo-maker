@@ -223,8 +223,11 @@ export function ribbonRenderSteps(spec: RibbonLink): number {
   if (!isValidRibbon(spec)) return 16;
   // Strong taper and biased easing also bend the two ribbon edges, even
   // when the centerline is straight. Spend samples on that geometry too.
-  const taper = Math.abs(spec.endWidth - spec.startWidth) /
+  const relativeTaper = Math.abs(spec.endWidth - spec.startWidth) /
     Math.max(spec.startWidth, spec.endWidth);
+  // Moderate straight taper retains its legacy resolution; reserve extra
+  // samples for pronounced taper or deliberately biased easing.
+  const taper = Math.max(0, (relativeTaper - 0.65) / 0.35);
   const easing = Math.abs(spec.widthEase ?? 0);
   const tensionVariation = Math.max(0, Math.abs(spec.tension - 1 / 3) - 0.05);
   const complexity = Math.abs(spec.curvature) * 2 +
