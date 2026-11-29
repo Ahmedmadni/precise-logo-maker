@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { BookmarkPlus, Download, FileUp, LibraryBig, Plus, Search, Trash2 } from "lucide-react";
 import {
-  canReplaceWithLibraryEntry, parseGlyphLibrary, serializeGlyphLibrary, searchGlyphLibrary, GLYPH_LIBRARY_LIMIT,
+  canReplaceWithLibraryEntry, parseGlyphLibrary, serializeGlyphLibrary, searchGlyphLibrary, GLYPH_LIBRARY_LIMIT, organizeGlyphLibrary, type GlyphLibrarySort,
   type GlyphLibraryEntry,
 } from "../../calligraphy/glyphLibrary";
 import { letteringGroupBounds } from "../../calligraphy/morph";
@@ -61,11 +61,19 @@ export function GlyphLibraryPanel() {
   const [importing, setImporting] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [compatibleOnly, setCompatibleOnly] = useState(false);
+  const [fontFilter, setFontFilter] = useState("all");
+  const [sort, setSort] = useState<GlyphLibrarySort>("original");
+  const fonts = useMemo(() => [...new Set(entries.flatMap(e => e.sourceFont ? [e.sourceFont] : []))].sort(), [entries]);
 
   const suggestion = selected?.kind === "outline"
     ? `${selected.sourceText ?? "شكل عربي"} — جزء ${(selected.glyphIndex ?? 0) + 1}`
     : "اسم الشكل المحفوظ";
-  const filtered = useMemo(() => searchGlyphLibrary(entries, query, selected, compatibleOnly), [entries, query, selected, compatibleOnly]);
+  const effectiveFontFilter = fontFilter.startsWith("font:") && !fonts.includes(fontFilter.slice(5)) ? "all" : fontFilter;
+  const filtered = useMemo(() => organizeGlyphLibrary(
+    searchGlyphLibrary(entries, query, selected, compatibleOnly),
+    effectiveFontFilter === "all" ? {kind:"all"} : effectiveFontFilter === "independent" ? {kind:"independent"} : {kind:"font",name:effectiveFontFilter.slice(5)},
+    sort
+  ), [entries, query, selected, compatibleOnly, effectiveFontFilter, sort]);
   const visible = expanded ? filtered : filtered.slice(0, 16);
   const saveCurrent = () => {
     if (!selectedId) return;
@@ -168,13 +176,35 @@ export function GlyphLibraryPanel() {
           <span role="status" className="text-[11px] tabular-nums text-muted-foreground">{filtered.length} من {entries.length}</span>
         </div>
       )}
+      {entries.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-w-0 space-y-1 text-xs">
+            <span>الخط الأصلي</span>
+            <select className={field + " px-1 text-xs"} value={effectiveFontFilter}
+              onChange={e => { setFontFilter(e.target.value); setExpanded(false); }}>
+              <option value="all">كل الخطوط</option>
+              <option value="independent">بدون خط محدد</option>
+              {fonts.map(font => <option key={font} value={"font:"+font}>{font}</option>)}
+            </select>
+          </label>
+          <label className="min-w-0 space-y-1 text-xs">
+            <span>الترتيب</span>
+            <select className={field + " px-1 text-xs"} value={sort}
+              onChange={e => { setSort(e.target.value as GlyphLibrarySort); setExpanded(false); }}>
+              <option value="original">ترتيب الحفظ</option>
+              <option value="newest">الأحدث أولاً</option>
+              <option value="name">اسم الشكل</option>
+            </select>
+          </label>
+        </div>
+      )}
       {entries.length === 0 && (
         <p className="rounded-lg border border-dashed border-border p-3 text-xs text-muted-foreground">
           لا توجد أشكال محفوظة. حدد حرفًا فيكتور من اللوحة واحفظه، أو استورد مكتبة من ملف سابق.
         </p>
       )}
       {entries.length > 0 && filtered.length === 0 && <p className="text-xs text-muted-foreground">
-        {compatibleOnly ? "لا توجد مقاطع متوافقة مع التحديد والبحث الحاليين." : "لا توجد أشكال مطابقة للبحث."}
+        {compatibleOnly ? "لا توجد مقاطع متوافقة مع التحديد والبحث الحاليين." : "لا توجد أشكال مطابقة للبحث والتصفية."}
       </p>}
       {visible.length > 0 && <div className="grid grid-cols-2 gap-2">
         {visible.map((entry) => {
