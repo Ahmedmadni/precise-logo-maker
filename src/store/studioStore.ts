@@ -629,14 +629,18 @@ export const useStudio = create<StudioState>()((set, get) => {
         pathData: entry.pathData,
         unitsPerEm: entry.unitsPerEm,
         fillRule: entry.fillRule ?? "nonzero",
-        ...(entry.joinAnchors ? { joinAnchors: {
-          ...(entry.joinAnchors.entry ? { entry: { ...entry.joinAnchors.entry } } : {}),
-          ...(entry.joinAnchors.exit ? { exit: { ...entry.joinAnchors.exit } } : {}),
-        } } : {}),
-        ...(entry.contourRoles ? { contourRoles: { ...entry.contourRoles } } : {}),
+        // Metadata is specific to the replacement outline, not its predecessor.
+        joinAnchors: {
+          ...(entry.joinAnchors?.entry ? { entry: { ...entry.joinAnchors.entry } } : {}),
+          ...(entry.joinAnchors?.exit ? { exit: { ...entry.joinAnchors.exit } } : {}),
+        },
+        contourRoles: { ...entry.contourRoles },
         fontGlyphId: undefined,
         alternateFeature: "user-library",
       });
+      if (get().selectedLetteringId === glyphId) {
+        set({ selectedGlyphNodeId: null, selectedContourIndex: null, joinGuide: null });
+      }
       return { ok: true };
     },
     insertGlyphVariant: (variantId) => {
