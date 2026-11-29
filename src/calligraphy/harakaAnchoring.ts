@@ -144,18 +144,33 @@ export function mayStackShadda(mark: HarakaId, siblingMarks: LetteringItem[]): b
 export function remapMarksAfterRecomposition(
   oldItems: LetteringItem[], newGlyphs: LetteringItem[], oldGroupId: string,
 ): LetteringItem[] {
-  const oldGlyphs = oldItems.filter((item) => item.kind === "outline" && item.groupId === oldGroupId);
-  const newWord = newGlyphs.filter((item) => item.kind === "outline");
+  const inShapingOrder = (glyphs: LetteringItem[]) => {
+    const slots = glyphs.map(g => g.glyphIndex);
+    return slots.every(s => s !== undefined && Number.isInteger(s) && s >= 0) &&
+      new Set(slots).size === glyphs.length
+      ? [...glyphs].sort((a,b) => a.glyphIndex! - b.glyphIndex!)
+      : glyphs;
+  };
+  const oldGlyphs = inShapingOrder(oldItems.filter(item => item.kind === "outline" && item.groupId === oldGroupId));
+  const newWord = inShapingOrder(newGlyphs.filter(item => item.kind === "outline"));
   const oldRank = new Map(oldGlyphs.map((glyph, i) => [glyph.id, i]));
-  const updated = oldItems.filter((item) => item.groupId !== oldGroupId).map((item) => {
+  const surviving = new Map(newWord.map(g => [g.id,g]));
+  const preserveManual = new Set<string>();
+  const updated = oldItems.filter(item => item.groupId !== oldGroupId).map(item => {
     if (item.kind !== "haraka" || !item.attachedToGlyphId) return item;
     const rank = oldRank.get(item.attachedToGlyphId);
     if (rank === undefined || !newWord.length) return item;
-    const target = newWord[Math.min(newWord.length - 1, Math.round(rank * (newWord.length - 1) / Math.max(1, oldGlyphs.length - 1)))];
-    return { ...item, attachedToGlyphId: target!.id };
+    const target = surviving.get(item.attachedToGlyphId) ??
+      newWord[Math.round(rank * (newWord.length - 1) / Math.max(1, oldGlyphs.length - 1))]!;
+    if (item.anchorMode === "manual") {
+      const origin = oldGlyphs[rank]!;
+      preserveManual.add(item.id);
+      return {...item, attachedToGlyphId: target.id, x: item.x + (target.x-origin.x), y: item.y + (target.y-origin.y)};
+    }
+    return { ...item, attachedToGlyphId: target.id };
   });
   const merged = [...updated, ...newGlyphs];
-  return relayoutHarakat(oldItems, merged);
+  return relayoutHarakat(oldItems, merged, preserveManual);
 }
 
 /** Magnetically align an outlined glyph origin to the baseline if enabled. */

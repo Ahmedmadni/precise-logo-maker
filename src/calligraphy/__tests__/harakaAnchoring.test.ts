@@ -175,3 +175,30 @@ describe("precise Arabic mark positioning on curved outlines", () => {
     expect(bounds.maxY).toBeCloseTo(330, 8);
   });
 });
+
+
+describe("diacritic recomposition offsets",()=>{
+  it("keeps a manual mark's offset when its owning glyph gets a new ID",()=>{
+    const old=glyph("old",200,300);
+    const mark={...placeAttachedHaraka("fatha",old),x:235,y:245,anchorMode:"manual" as const};
+    const next=glyph("new",280,320);
+    const result=remapMarksAfterRecomposition([old,mark],[next],"w1").find(i=>i.id===mark.id);
+    expect(result).toMatchObject({attachedToGlyphId:"new",x:315,y:265,anchorMode:"manual"});
+  });
+  it("uses shaping indices even when layer order has been changed",()=>{
+    const a={...glyph("a",200,300),glyphIndex:0};
+    const b={...glyph("b",100,300),glyphIndex:1};
+    const mark=placeAttachedHaraka("fatha",a);
+    const na={...a,id:"new-a"},nb={...b,id:"new-b"};
+    const result=remapMarksAfterRecomposition([b,a,mark],[nb,na],"w1");
+    expect(result.find(i=>i.id===mark.id)?.attachedToGlyphId).toBe(na.id);
+  });
+  it("keeps surviving owners and translates manual marks exactly once",()=>{
+    const a=glyph("a",200,300);
+    const mark={...placeAttachedHaraka("kasra",a),x:215,y:335,anchorMode:"manual" as const};
+    const extra={...glyph("extra",100,300),glyphIndex:1};
+    const next={...a,x:240,y:290};
+    const result=remapMarksAfterRecomposition([a,mark],[extra,next],"w1").find(i=>i.id===mark.id);
+    expect(result).toMatchObject({attachedToGlyphId:"a",x:255,y:325});
+  });
+});
