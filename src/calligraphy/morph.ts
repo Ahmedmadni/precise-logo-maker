@@ -5,7 +5,8 @@ export type MorphDirection = "right" | "left" | "up" | "down";
 export type MorphProfile = "gradual" | "tip" | "balanced";
 export type MorphRegion = "whole" | "outer-third" | "outer-half";
 type CoordinatePair = { x: number; y: number };
-const round = (value: number): string => Number(value.toFixed(4)).toString();
+// Do not round untouched coordinates in a local outline deformation.
+const serializeCoordinate = (value: number): string => String(value);
 
 /**
  * This operates on glyph outlines, not on Unicode letters or a visual CSS scale.
@@ -50,10 +51,12 @@ export function morphOutline(
       const influence = profile === "tip" ? local ** 4 : profile === "balanced" ? local : local * local;
       const delta = influence * amount * (atPositiveEnd ? 1 : -1);
       const index = j + (axis === "x" ? 0 : 1);
-      v[index] = coordinate + delta;
-      if (Math.abs(delta) > 0.00001) hasChange = true;
+      if (delta !== 0) {
+        v[index] = coordinate + delta;
+        if (v[index] !== coordinate) hasChange = true;
+      }
     }
-    return segment.cmd + v.map(round).join(" ");
+    return segment.cmd + v.map(serializeCoordinate).join(" ");
   }).join(" ");
   return hasChange && warped.length <= 500_000 && parseOutline(warped) ? warped : null;
 }
@@ -115,10 +118,11 @@ export function adjustOutlineRegionWidth(d: string, direction: MorphDirection, f
       const a = i + (horizontal ? 0 : 1), b = i + (horizontal ? 1 : 0);
       const t = (v[a]! - min) / span;
       const u = Math.max(0, Math.min(1, ((positive ? t : 1 - t) - cutoff) / (1 - cutoff)));
+      if (u === 0) continue; // preserve the protected joining region exactly
       const weight = u * u * (3 - 2 * u);
-      v[b] = center + (v[b]! - center) * (1 + (factor - 1) * weight);
+      v[b] = v[b]! + (v[b]! - center) * (factor - 1) * weight;
     }
-    return segment.cmd + v.map(round).join(" ");
+    return segment.cmd + v.map(serializeCoordinate).join(" ");
   }).join(" ");
   return warped.length <= 500_000 && parseOutline(warped) ? warped : null;
 }
