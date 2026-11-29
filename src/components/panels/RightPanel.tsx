@@ -1994,7 +1994,7 @@ export function RightPanel({
           onClick={() => chooseSection(id)}
           className={cn(
             "flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 text-[11px] text-muted-foreground transition-colors",
-            top ? "min-h-12 max-w-24 flex-1" : "min-h-[3.5rem]",
+            top ? "min-h-12 max-w-24 flex-1" : "min-h-12 gap-0.5",
             section === id && "bg-primary/10 font-semibold text-primary ring-1 ring-inset ring-primary/20",
           )}>
           <Icon className="h-5 w-5" aria-hidden />
@@ -2016,11 +2016,11 @@ export function RightPanel({
     >
       <header className={cn(
         "flex shrink-0 items-center gap-3 border-border",
-        top ? "min-h-16 px-3 py-2" : "min-h-[4.5rem] justify-between border-b px-3 py-3",
+        top ? "min-h-16 px-3 py-2" : "min-h-14 justify-between gap-2 border-b px-2.5 py-1.5",
       )}>
-        <div className={cn(top && "w-[10.5rem] shrink-0")}>
-          <h2 className={cn("font-bold", top ? "text-xs" : "text-sm")}>{title[section]}</h2>
-          <p className={cn("mt-0.5 text-[11px] text-muted-foreground", top && "hidden xl:block")}>
+        <div className={cn(top ? "w-[10.5rem] shrink-0" : "min-w-0 flex-1")}>
+          <h2 title={title[section]} className={cn("font-bold", top ? "text-xs" : "text-sm leading-tight")}>{title[section]}</h2>
+          <p className={cn("mt-0.5 text-[11px] text-muted-foreground", top ? "hidden xl:block" : "line-clamp-2 leading-tight [@media(max-height:560px)]:hidden")}>
             {section === "edit" ? selected
               ? selected.kind === "haraka" ? "موضع الحركة وربطها بالحرف واللون والحجم" :
                 selected.kind === "ornament" ? "التحريك والتدوير وتنسيق الزخرفة" :
@@ -2069,7 +2069,7 @@ export function RightPanel({
         key={section}
         className={cn(
           "min-h-0 space-y-3 overflow-y-auto overscroll-contain [scrollbar-width:thin]",
-          top ? "h-[min(34dvh,19rem)] shrink-0 border-t border-border px-4 py-3" : "flex-1 px-3 py-4",
+          top ? "h-[min(34dvh,19rem)] shrink-0 border-t border-border px-4 py-3" : "flex-1 px-2.5 py-2.5",
         )}
       >
         {section === "text" && <LetteringPanel section="words" onCreated={onClose} />}
