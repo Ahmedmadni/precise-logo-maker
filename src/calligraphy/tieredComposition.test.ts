@@ -86,3 +86,35 @@ describe("stroke-aware tier spacing",()=>{
     expect(again.changed).toBe(false);
   });
 });
+
+
+describe("asymmetric cascade centering",()=>{
+  const center=(items:LetteringItem[])=>{
+    const boxes=items.map(i=>decorationBounds(i,items)!);
+    return (Math.min(...boxes.map(b=>b.minX))+Math.max(...boxes.map(b=>b.maxX)))/2;
+  };
+  it("keeps the original horizontal envelope center despite unequal row widths",()=>{
+    const items=[glyph("a",120,50),glyph("b",80,50),glyph("c",40,50)];
+    const ids=items.map(i=>i.id);
+    const r=composeGlyphTiers(items,ids,{...options,style:"cascade"});
+    if(!r.ok)throw Error(r.reason);
+    expect(center(r.items)).toBeCloseTo(center(items),8);
+    const firstRowCenter=(r.items[0]!.x+10+r.items[1]!.x)/2;
+    const secondRowCenter=r.items[2]!.x+5;
+    expect(secondRowCenter-firstRowCenter).toBeCloseTo(options.stagger,8);
+    expect(r.items[0]!.x-r.items[1]!.x).toBeCloseTo(14,8);
+  });
+  it("does not drift when reapplied with positive or negative stagger",()=>{
+    const items=[glyph("a",120,50),glyph("b",80,50),glyph("c",40,50)];
+    const ids=items.map(i=>i.id);
+    for(const stagger of [10,-10]){
+      const opt:TierOptions={...options,style:"cascade",stagger};
+      const r=composeGlyphTiers(items,ids,opt);
+      if(!r.ok)throw Error(r.reason);
+      const again=composeGlyphTiers(r.items,ids,opt);
+      if(!again.ok)throw Error(again.reason);
+      expect(center(r.items)).toBeCloseTo(center(items),8);
+      expect(again.changed).toBe(false);
+    }
+  });
+});
