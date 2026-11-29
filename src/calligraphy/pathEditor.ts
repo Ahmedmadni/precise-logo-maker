@@ -13,7 +13,9 @@ type Segment =
 const PARAMS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, Q: 4, C: 6, S: 4, T: 2, Z: 0 };
 const tokens = (d: string): string[] =>
   d.match(/[MmLlHhVvQqCcSsTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) ?? [];
-const f = (n: number) => Number(n.toFixed(3)).toString();
+// Serialize the original numeric precision; editing one node must not round
+// unrelated anchors, controls, or detached dot contours.
+const f = (n: number) => String(n);
 
 export function parseOutline(d: string): Segment[] | null {
   if (!d || d.length > 500_000) return null;
