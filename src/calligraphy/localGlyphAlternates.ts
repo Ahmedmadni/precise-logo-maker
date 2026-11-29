@@ -112,3 +112,17 @@ export function findLocalGlyphAlternates(
   }
   return found;
 }
+
+
+/** Studio documents update items immutably. Compare the actual source
+ * references and font value, not path/font lengths or lossy fingerprints.
+ * A newly filtered siblings array alone does not invalidate a preview. */
+export type AlternateSourceSnapshot = {
+  glyph: LetteringItem;
+  siblings: readonly LetteringItem[];
+  customFontData?: string | undefined;
+};
+export function sameAlternateSource(a:AlternateSourceSnapshot|null,b:AlternateSourceSnapshot):boolean{
+  return !!a&&a.glyph===b.glyph&&a.customFontData===b.customFontData&&
+    a.siblings.length===b.siblings.length&&a.siblings.every((item,i)=>item===b.siblings[i]);
+}
