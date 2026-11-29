@@ -120,7 +120,7 @@ export function findLocalGlyphAlternates(
 export type AlternateSourceSnapshot = {
   glyph: LetteringItem;
   siblings: readonly LetteringItem[];
-  customFontData?: string;
+  customFontData?: string | undefined;
 };
 export function sameAlternateSource(a:AlternateSourceSnapshot|null,b:AlternateSourceSnapshot):boolean{
   return !!a&&a.glyph===b.glyph&&a.customFontData===b.customFontData&&
