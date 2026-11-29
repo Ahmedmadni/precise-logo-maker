@@ -44,7 +44,8 @@ export const DEFAULT_RIBBON = {
   endOverlap: 0,
 } as const;
 
-const fmt = (n: number) => Number(n.toFixed(3)).toString();
+// Preserve the same geometry used by the editor, including subpixel edits.
+const fmt = (n: number) => String(n);
 const coords = (p: { x: number; y: number }) => `${fmt(p.x)} ${fmt(p.y)}`;
 const finite = (...n: number[]) => n.every(Number.isFinite);
 
