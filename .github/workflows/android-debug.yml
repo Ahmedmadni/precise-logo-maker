@@ -48,6 +48,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          cache: gradle
+          # Include the JS lockfile because Capacitor may generate the native
+          # project later in this job. Also invalidate on tracked Gradle changes.
+          cache-dependency-path: |
+            bun.lock
+            android/**/*.gradle*
+            android/**/gradle-wrapper.properties
+            android/**/gradle.properties
       # GitHub's 2026 Ubuntu runner already includes the Android command-line SDK.
       # Avoid setup-android@v3: it invokes the removed 'sdkmanager tools' package.
       - name: Ensure Android compile SDK is installed
