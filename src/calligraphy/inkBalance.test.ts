@@ -59,3 +59,19 @@ describe("even-odd contour parity",()=>{
     expect(result.centroid.y).toBeCloseTo(-10);
   });
 });
+
+
+describe("fine curve approximation",()=>{
+  it("retains a shallow curved contour instead of collapsing it to a line",()=>{
+    const item=glyph("a","M0 0 Q5 .4 10 0 Z");
+    const result=analyzeInkBalance([item],["a"]);
+    if(!result.ok)throw Error(result.reason);
+    expect(result.area).toBeCloseTo(1,6);
+    expect(result.centroid.x).toBeCloseTo(5,6);
+    expect(result.bounds.minY).toBeCloseTo(-.2,6);
+  });
+  it("rejects out-of-range curve controls rather than clipping a misleading outline",()=>{
+    const item=glyph("a","M0 0 C200000 1 200000 9 10 10 L0 10 Z");
+    expect(analyzeInkBalance([item],["a"])).toEqual({ok:false,reason:"unsupported"});
+  });
+});
