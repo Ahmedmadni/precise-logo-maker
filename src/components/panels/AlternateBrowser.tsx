@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LetteringItem } from "../../calligraphy/model";
 import { letteringGroupBounds } from "../../calligraphy/morph";
 import { listWordAlternates, type OpenTypeAlternate } from "../../calligraphy/shaping";
-import { findLocalGlyphAlternates } from "../../calligraphy/localGlyphAlternates";
+import { findLocalGlyphAlternates, sameAlternateSource, type AlternateSourceSnapshot } from "../../calligraphy/localGlyphAlternates";
 import { useStudio } from "../../store/studioStore";
 import { LetteringGlyph } from "../canvas/LetteringGlyph";
 
@@ -47,15 +47,22 @@ export function AlternateBrowser({ glyph, siblings }: {
   const [choices, setChoices] = useState<OpenTypeAlternate[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [loadedFor, setLoadedFor] = useState("");
+  const [loadedFor, setLoadedFor] = useState<AlternateSourceSnapshot|null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [editScope, setEditScope] = useState<"word" | "segment">("word");
   const [candidateTag, setCandidateTag] = useState<string | null>(null);
-  const key = [glyph.groupId, glyph.sourceText, glyph.font, glyph.size,
-    glyph.rotation, glyph.color, customFontData?.length ?? 0,
-    siblings.map((s) => `${s.id}:${s.pathData?.length}:${s.x}:${s.y}`).join("|")].join("|");
+  const source:AlternateSourceSnapshot={glyph,siblings,customFontData};
+  const stillCurrent=()=>{
+    const latest=useStudio.getState();
+    const items=latest.doc.lettering??[];
+    const selected=items.find(item=>item.id===latest.selectedLetteringId);
+    return !!selected&&sameAlternateSource(loadedFor,{
+      glyph:selected,siblings:items.filter(item=>item.groupId===glyph.groupId),
+      customFontData:latest.doc.customThuluthFont,
+    })&&!latest.letteringPreview;
+  };
   const current = siblings.filter((item) => item.kind === "outline");
-  const visible = loadedFor === key ? choices : null;
+  const visible = sameAlternateSource(loadedFor,source) ? choices : null;
   const currentUsesAlternate = current.some((item) => !!item.alternateFeature);
   // A word that already uses a stylistic alternate must be able to switch
   // back to the genuine default OpenType shape without relying on Undo.
@@ -74,7 +81,7 @@ export function AlternateBrowser({ glyph, siblings }: {
     try {
       const results = await listWordAlternates(glyph, current, customFontData);
       setChoices(results);
-      setLoadedFor(key);
+      setLoadedFor(source);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر قراءة بدائل الخط.");
     } finally {
@@ -222,6 +229,7 @@ export function AlternateBrowser({ glyph, siblings }: {
             إلغاء
           </button>
           <button type="button" onClick={() => {
+            if(!stillCurrent()){setChoices(null);setCandidateTag(null);return;}
             updateGlyph(glyph.id, {
               pathData: localCandidate.pathData,
               fontGlyphId: localCandidate.fontGlyphId,
@@ -258,6 +266,7 @@ export function AlternateBrowser({ glyph, siblings }: {
           </button>
           <button type="button" className="min-h-11 rounded-lg bg-primary px-2 text-xs font-semibold text-primary-foreground"
             onClick={() => {
+              if(!stillCurrent()){setChoices(null);setCandidateTag(null);return;}
               if (glyph.groupId) replaceGroup(glyph.groupId, candidate.glyphs);
               setCandidateTag(null);
               setChoices(null);
