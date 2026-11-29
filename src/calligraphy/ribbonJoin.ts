@@ -253,13 +253,23 @@ export function remapRibbons(
   previous: LetteringItem[], current: LetteringItem[],
   replacedGroupId: string,
 ): LetteringItem[] {
-  const priorGlyphs = previous.filter((g) => g.groupId === replacedGroupId && g.kind === "outline");
-  const newGlyphs = current.filter((g) => g.groupId === replacedGroupId && g.kind === "outline");
+  // Layer order is user-editable and can differ from the original shaped
+  // glyph sequence. Prefer explicit unique slots when the group has them.
+  const inShapingOrder = (glyphs: LetteringItem[]) => {
+    const slots = glyphs.map(g => g.glyphIndex);
+    return slots.every(s => s !== undefined && Number.isInteger(s) && s >= 0) &&
+      new Set(slots).size === glyphs.length
+      ? [...glyphs].sort((a,b) => a.glyphIndex! - b.glyphIndex!)
+      : glyphs;
+  };
+  const priorGlyphs = inShapingOrder(previous.filter((g) => g.groupId === replacedGroupId && g.kind === "outline"));
+  const newGlyphs = inShapingOrder(current.filter((g) => g.groupId === replacedGroupId && g.kind === "outline"));
+  const surviving = new Set(newGlyphs.map(g => g.id));
   const ranks = new Map(priorGlyphs.map((g, i) => [g.id, i]));
   const existing = new Set(current.filter((i) => i.kind === "outline").map((i) => i.id));
   const nearest = (id: string) => {
     const rank = ranks.get(id);
-    if (rank === undefined) return id;
+    if (rank === undefined || surviving.has(id)) return id;
     const mapped = newGlyphs.length > 0 ? newGlyphs[Math.round(rank * (newGlyphs.length - 1) / Math.max(1, priorGlyphs.length - 1))] : undefined;
     return mapped?.id ?? "";
   };
