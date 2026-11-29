@@ -1,5 +1,6 @@
 import {describe,it,expect} from "vitest";
 import type {LetteringItem} from "./model";
+import {decorationBounds} from "./decorationPlacement";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection,glyphGroupPivot,transformGlyphSelection,arrangeGlyphSelection,spaceGlyphSelection,glyphOverlapCandidates} from "./groupSelection";
 const glyph=(id:string,x:number):LetteringItem=>({id,kind:"outline",x,y:0,size:100,rotation:0,color:"#000",unitsPerEm:100,pathData:"M 0 0 L 10 0 L 10 10 L 0 10 Z"});
 const a=glyph("a",0),b=glyph("b",40);
@@ -146,5 +147,43 @@ describe("stroke-aware group layout",()=>{
   it("flags possible stroke overlap even when unpadded outline bounds are separate",()=>{
     const items=[{...a,weight:2},{...glyph("c",11),weight:2}];
     expect(glyphOverlapCandidates(items,["a","c"])[0]).toMatchObject({a:"a",b:"c",width:3,height:14});
+  });
+});
+
+
+describe("visible mark clearance in group spacing",()=>{
+  const extended={...mark,x:25};
+  const gapFromMark=(items:LetteringItem[],left:string,right:string)=>{
+    const g=decorationBounds(items.find(i=>i.id===left)!,items)!;
+    const m=decorationBounds(items.find(i=>i.id===extended.id)!,items)!;
+    const n=decorationBounds(items.find(i=>i.id===right)!,items)!;
+    return n.minX-Math.max(g.maxX,m.maxX);
+  };
+  it("reserves a positive gap including the attached mark and preserves its offset",()=>{
+    const result=spaceGlyphSelection([a,b,extended],["a","b"],"x",5);
+    if(!result.ok)throw Error(result.reason);
+    expect(gapFromMark(result.items,"a","b")).toBeCloseTo(5,8);
+    expect(result.items[2]!.x-result.items[0]!.x).toBeCloseTo(25,8);
+    expect(result.items[2]!.anchorMode).toBe("manual");
+    const again=spaceGlyphSelection(result.items,["a","b"],"x",5);
+    if(!again.ok)throw Error(again.reason);
+    expect(again.changed).toBe(false);
+  });
+  it("distributes by decorated edges without changing the reading order",()=>{
+    const c=glyph("c",100);
+    const result=arrangeGlyphSelection([a,b,c,extended],["a","b","c"],"x","distribute");
+    if(!result.ok)throw Error(result.reason);
+    expect(gapFromMark(result.items,"a","b")).toBeCloseTo(result.gap!,8);
+    expect(result.items[2]!.x-result.items[1]!.x-10).toBeCloseTo(result.gap!,8);
+    expect(result.items[0]).toBe(a);
+    expect(result.items[2]).toBe(c);
+  });
+  it("ignores hidden marks and preserves intentional negative spacing",()=>{
+    const hidden=spaceGlyphSelection([a,b,{...extended,hidden:true}],["a","b"],"x",5);
+    if(!hidden.ok)throw Error(hidden.reason);
+    expect(hidden.items[1]!.x-hidden.items[0]!.x).toBeCloseTo(15,8);
+    const stacked=spaceGlyphSelection([a,b,extended],["a","b"],"x",-2);
+    if(!stacked.ok)throw Error(stacked.reason);
+    expect(stacked.items[1]!.x-stacked.items[0]!.x).toBeCloseTo(8,8);
   });
 });
