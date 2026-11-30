@@ -27,7 +27,7 @@ import { edgeFieldFromImage, snapToEdge, type EdgeField } from "../../core/traci
 import { cleanStroke } from "../../core/tracing/simplify";
 import { appendBrushSamples, brushPressure, buildBrushStroke, type BrushSample } from "../../core/tracing/vectorBrush";
 import { vectorBrushPreviewOutline } from "../../core/tracing/brushPreview";
-import { createBrushPreviewScheduler, createLatestFramePreview, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFrameComputation, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
 import {appendPenPoint} from "../../core/tracing/penTrace";
 import {hitObject} from "../../editor/objectHitTest";
 import { geometryToPathData } from "../../objects/render";
@@ -208,9 +208,9 @@ export function StudioCanvas() {
     value: number; dimension: number; rotation: number; pivot: Point;
   } | null>(null);
   const [nodePreview, setNodePreview] = useState<{ id: string; path: string } | null>(null);
-  const nodePreviewFrames = useRef<ReturnType<typeof createLatestFramePreview<{ id: string; path: string }>> | null>(null);
+  const nodePreviewFrames = useRef<ReturnType<typeof createLatestFrameComputation<{ id: string; path: string }>> | null>(null);
   useEffect(() => {
-    const preview = createLatestFramePreview<{ id: string; path: string }>(setNodePreview);
+    const preview = createLatestFrameComputation<{ id: string; path: string }>(setNodePreview);
     nodePreviewFrames.current = preview;
     return () => {
       preview.dispose();
@@ -841,9 +841,11 @@ export function StudioCanvas() {
       if (item) {
         const current = worldToGlyphPoint(item, world.x, world.y);
         if (current) {
-          const path = moveOutlineContour(dragging.path, dragging.index,
-            current.x - dragging.localStart.x, current.y - dragging.localStart.y);
-          if (path) nodePreviewFrames.current?.enqueue({ id: item.id, path });
+          nodePreviewFrames.current?.enqueue(() => {
+            const path = moveOutlineContour(dragging.path, dragging.index,
+              current.x - dragging.localStart.x, current.y - dragging.localStart.y);
+            return path ? { id: item.id, path } : null;
+          });
         }
       }
       return;
@@ -890,11 +892,13 @@ export function StudioCanvas() {
         const point = worldToGlyphPoint(item, world.x, world.y);
         if (point) {
           const drag = nodeDragRef.current;
-          const path = controlLinkMode !== "free"
-            ? moveLinkedCubicControl(drag.startPath, drag.nodeId, point.x, point.y, controlLinkMode)
-              ?? moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles)
-            : moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles);
-          if (path) nodePreviewFrames.current?.enqueue({ id: item.id, path });
+          nodePreviewFrames.current?.enqueue(() => {
+            const path = controlLinkMode !== "free"
+              ? moveLinkedCubicControl(drag.startPath, drag.nodeId, point.x, point.y, controlLinkMode)
+                ?? moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles)
+              : moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles);
+            return path ? { id: item.id, path } : null;
+          });
         }
       }
       return;

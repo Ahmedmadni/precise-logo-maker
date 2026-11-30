@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBrushPreviewScheduler, createLatestFramePreview, type BrushFrameClock } from "../brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFramePreview, createLatestFrameComputation, type BrushFrameClock } from "../brushPreviewScheduler";
 import { appendBrushSamples, vectorBrushOutline, DEFAULT_BRUSH, type BrushSample } from "../vectorBrush";
 
 function fakeClock() {
@@ -146,5 +146,48 @@ describe("single-value outline drag preview", () => {
     frames.tick();
     expect(preview.finish()).toBeNull();
     expect(published).toEqual(["next"]);
+  });
+});
+
+describe("frame-batched absolute outline computations",()=>{
+  it("computes only the newest request per frame and resolves pending input on release",()=>{
+    const frames=fakeClock(),computed:number[]=[],published:number[]=[];
+    const preview=createLatestFrameComputation<number>(v=>published.push(v),frames.clock);
+    const queue=(n:number)=>preview.enqueue(()=>{computed.push(n);return n;});
+    for(let i=0;i<40;i++)queue(i);
+    expect(computed).toEqual([]);
+    frames.tick();
+    expect(computed).toEqual([39]);
+    expect(published).toEqual([39]);
+    queue(40);queue(41);
+    expect(preview.finish()).toBe(41);
+    frames.tick();
+    expect(computed).toEqual([39,41]);
+    expect(published).toEqual([39]);
+  });
+  it("does not recompute a published result or commit superseded invalid input",()=>{
+    const frames=fakeClock(),computed:number[]=[];
+    const preview=createLatestFrameComputation<number>(()=>{},frames.clock);
+    preview.enqueue(()=>{computed.push(1);return 1;});
+    frames.tick();
+    expect(preview.finish()).toBe(1);
+    expect(computed).toEqual([1]);
+    preview.enqueue(()=>2);
+    frames.tick();
+    preview.enqueue(()=>null);
+    expect(preview.finish()).toBeNull();
+  });
+  it("never evaluates cancelled or disposed pending edits",()=>{
+    const frames=fakeClock();
+    let computations=0;
+    const preview=createLatestFrameComputation<number>(()=>{},frames.clock);
+    const queue=()=>preview.enqueue(()=>++computations);
+    queue();
+    const stale=[...frames.scheduled.values()][0]!;
+    preview.clear();stale();
+    expect(preview.finish()).toBeNull();
+    queue();preview.dispose();frames.tick();queue();
+    expect(preview.finish()).toBeNull();
+    expect(computations).toBe(0);
   });
 });

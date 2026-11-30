@@ -93,3 +93,30 @@ export function createLatestFramePreview<T>(
     },
   };
 }
+
+/** For absolute, non-accumulating edits, compute only the newest request
+ * per frame and synchronously resolve the last request on release.
+ * A null result must not commit an older, superseded edit. */
+export function createLatestFrameComputation<T>(
+  publish: (value: T) => void,
+  clock?: BrushFrameClock,
+){
+  type Request={compute:()=>T|null; result?:T|null};
+  const evaluate=(request:Request):T|null=>{
+    if(request.result===undefined)request.result=request.compute();
+    return request.result;
+  };
+  const preview=createLatestFramePreview<Request>(request=>{
+    const value=evaluate(request);
+    if(value!==null)publish(value);
+  },clock);
+  return {
+    enqueue(compute:()=>T|null){preview.enqueue({compute});},
+    finish():T|null{
+      const request=preview.finish();
+      return request?evaluate(request):null;
+    },
+    clear:preview.clear,
+    dispose:preview.dispose,
+  };
+}
