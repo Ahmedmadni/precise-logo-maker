@@ -33,6 +33,25 @@ describe("selected Arabic ribbon chain crossing diagnostics",()=>{
       point(0,0),point(Infinity,0),point(0,10),point(10,0))).toBeNull();
   });
 
+  it("detects strict crossings between segments of very different lengths",()=>{
+    const a=point(0,0),b=point(10000,0);
+    const c=point(5000,-0.000001),d=point(5000,0.000001);
+    for(const [p,q,r,s] of [[a,b,c,d],[c,d,a,b],[b,a,d,c]] as const){
+      const at=ribbonCenterlineIntersection(p,q,r,s);
+      expect(at?.x).toBeCloseTo(5000,8);
+      expect(at?.y).toBeCloseTo(0,8);
+    }
+    expect(ribbonCenterlineIntersection(a,b,point(5000,0),d)).toBeNull();
+  });
+
+  it("keeps true crossings near but not at a segment endpoint",()=>{
+    const a=point(0,0),b=point(10000,0);
+    const crossing=ribbonCenterlineIntersection(a,b,point(0.01,-1),point(0.01,1));
+    expect(crossing?.x).toBeCloseTo(0.01,8);
+    expect(crossing?.y).toBeCloseTo(0,8);
+    expect(ribbonCenterlineIntersection(a,b,point(0,-1),point(0,1))).toBeNull();
+  });
+
   it("identifies crossing of non-neighboring strokes within one selected chain",()=>{
     const ab=link(a,b),bc=link(b,c),cd=link(c,d);
     const items=[a,b,c,d,ab,bc,cd];
