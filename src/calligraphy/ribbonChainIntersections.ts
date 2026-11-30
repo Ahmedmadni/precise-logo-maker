@@ -1,5 +1,6 @@
 import type { LetteringItem } from "./model";
 import { sampleRibbon } from "./ribbonJoin";
+import { strictSegmentIntersection } from "./ribbonSafety";
 
 type Point={x:number;y:number};
 export interface RibbonChainIntersection {
@@ -14,13 +15,14 @@ const finite=(p:Point)=>Number.isFinite(p.x)&&Number.isFinite(p.y);
  * contacts. An intersection is a visible *centerline crossing candidate*,
  * not a proven flaw in the filled Bézier contour or Arabic calligraphy. */
 export function ribbonCenterlineIntersection(a:Point,b:Point,c:Point,d:Point):Point|null{
-  if(![a,b,c,d].every(finite))return null;
+  // Share the scale-aware strict orientation predicate with the perimeter
+  // diagnostics. A longest-segment-squared tolerance misses short crossings.
+  if(!strictSegmentIntersection(a,b,c,d))return null;
   const ab=subtract(b,a),cd=subtract(d,c),ac=subtract(c,a);
   const denominator=cross(ab,cd);
-  const scale=Math.max(1,Math.hypot(ab.x,ab.y),Math.hypot(cd.x,cd.y));
-  if(Math.abs(denominator)<1e-9*scale*scale)return null;
+  if(!Number.isFinite(denominator)||denominator===0)return null;
   const t=cross(ac,cd)/denominator,u=cross(ac,ab)/denominator;
-  if(t<=1e-5||t>=1-1e-5||u<=1e-5||u>=1-1e-5)return null;
+  if(!(t>0&&t<1&&u>0&&u<1))return null;
   const point={x:a.x+ab.x*t,y:a.y+ab.y*t};
   return finite(point)?point:null;
 }
