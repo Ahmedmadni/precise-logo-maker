@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBrushPreviewScheduler, createLatestFramePreview, createLatestFrameComputation, type BrushFrameClock } from "../brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFramePreview, createLatestFrameComputation, hasNewOutlinePointer, type BrushFrameClock } from "../brushPreviewScheduler";
 import { appendBrushSamples, vectorBrushOutline, DEFAULT_BRUSH, type BrushSample } from "../vectorBrush";
 
 function fakeClock() {
@@ -189,5 +189,35 @@ describe("frame-batched absolute outline computations",()=>{
     queue();preview.dispose();frames.tick();queue();
     expect(preview.finish()).toBeNull();
     expect(computations).toBe(0);
+  });
+});
+
+describe("final outline pointer position",()=>{
+  it("ignores a tap and repeated coordinates, but captures a release-only movement",()=>{
+    const start={x:10,y:20};
+    expect(hasNewOutlinePointer(start,{...start})).toBe(false);
+    expect(hasNewOutlinePointer(start,{x:10,y:20.25})).toBe(true);
+    expect(hasNewOutlinePointer({x:11,y:20},{x:10,y:20})).toBe(true);
+    expect(hasNewOutlinePointer(start,{x:NaN,y:20})).toBe(false);
+    expect(hasNewOutlinePointer(start,{x:10,y:Infinity})).toBe(false);
+  });
+  it("commits a changed release position even with no intervening frame",()=>{
+    const frames=fakeClock();
+    const published:number[]=[];
+    const preview=createLatestFrameComputation<number>(v=>published.push(v),frames.clock);
+    let last={x:10,y:20};
+    const input=(next:{x:number;y:number})=>{
+      if(!hasNewOutlinePointer(last,next))return;
+      last=next;
+      preview.enqueue(()=>next.x);
+    };
+    input({x:10,y:20});
+    expect(preview.finish()).toBeNull();
+    input({x:15,y:20});frames.tick();
+    input({x:19,y:20});
+    input({x:22,y:20});
+    expect(preview.finish()).toBe(22);
+    frames.tick();
+    expect(published).toEqual([15]);
   });
 });
