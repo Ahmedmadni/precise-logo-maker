@@ -6,8 +6,8 @@ interface CanvasVectorShapeProps {
   object: VectorObject;
   geometry: Geometry;
   selected: boolean;
-  offsetX?: number;
-  offsetY?: number;
+  offsetX?: number | undefined;
+  offsetY?: number | undefined;
 }
 
 /** Static shapes skip unrelated canvas updates. A translation or selection
