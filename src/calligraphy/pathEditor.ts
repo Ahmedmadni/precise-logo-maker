@@ -118,20 +118,21 @@ export function outlineNodes(d: string): PathNode[] {
 }
 
 export function editOutlineNode(d: string, nodeId: number, x: number, y: number): string | null {
-  const segments = parseOutline(d);
-  if (!segments || !Number.isSafeInteger(nodeId) || nodeId < 0 ||
+  if (!Number.isSafeInteger(nodeId) || nodeId < 0 ||
       !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 100_000 || Math.abs(y) > 100_000) return null;
-  let index = 0, edited = false;
-  for (const seg of segments) {
-    for (let i = 0; i < seg.values.length; i += 2) {
-      if (index++ === nodeId) {
-        seg.values[i] = x;
-        seg.values[i + 1] = y;
-        edited = true;
-      }
-    }
-  }
-  if (!edited) return null;
+  const segments = parseOutline(d);
+  if (!segments) return null;
+  return editParsedOutlineNode(segments, nodeId, x, y);
+}
+
+/** The caller owns these freshly parsed segments. Never parse the same
+ * outline again merely to edit a control, or retain mutable path caches. */
+function editParsedOutlineNode(segments: Segment[], nodeId: number, x: number, y: number): string | null {
+  const location = nodeLocation(segments, nodeId);
+  if (!location) return null;
+  const segment = segments[location.index]!;
+  segment.values[location.pair * 2] = x;
+  segment.values[location.pair * 2 + 1] = y;
   return serializeOutline(segments);
 }
 
@@ -227,7 +228,7 @@ export function moveOutlineNodeWithHandles(
   const segment = segments[index]!;
   const closed = closedContour(segments, index);
   const control = segment.cmd === "C" && pair < 2 || segment.cmd === "Q" && pair === 0;
-  if (control) return editOutlineNode(d, nodeId, x, y);
+  if (control) return editParsedOutlineNode(segments, nodeId, x, y);
   const offset = pair * 2;
   const dx = x - segment.values[offset]!;
   const dy = y - segment.values[offset + 1]!;
