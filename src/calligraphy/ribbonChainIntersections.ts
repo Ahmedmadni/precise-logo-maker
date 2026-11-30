@@ -78,6 +78,22 @@ export function ribbonSampledIntersection(a:Point[],i:number,b:Point[],j:number)
   return null;
 }
 
+type Bounds={minX:number;minY:number;maxX:number;maxY:number};
+function boundsOf(points:Point[]):Bounds{
+  const bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+  for(const p of points){
+    bounds.minX=Math.min(bounds.minX,p.x);
+    bounds.minY=Math.min(bounds.minY,p.y);
+    bounds.maxX=Math.max(bounds.maxX,p.x);
+    bounds.maxY=Math.max(bounds.maxY,p.y);
+  }
+  return bounds;
+}
+const boundsOverlap=(a:Bounds,b:Bounds)=>
+  !(a.maxX+1e-6<b.minX||b.maxX+1e-6<a.minX||
+    a.maxY+1e-6<b.minY||b.maxY+1e-6<a.minY);
+type SampledCurve={points:Point[];bounds:Bounds;segments:Bounds[]};
+
 /**
  * Inspect only the visible, connected ribbon component of the selected
  * ribbon, with a hard size bound to keep tablet and pen feedback responsive.
@@ -112,10 +128,15 @@ export function inspectRibbonChainIntersections(
   }
   const members=bridges.filter(item=>seen.has(item.id));
   const points:RibbonChainIntersection[]=[];
-  const samples=new Map<string,Point[]>();
+  // Compute broad-phase bounds once per sampled curve. Disjoint curves
+  // never need segment comparisons; all potentially touching boxes survive.
+  const samples=new Map<string,SampledCurve>();
   for(const ribbon of members){
     const curve=sampleRibbon(ribbon,items,32);
-    if(curve)samples.set(ribbon.id,curve.map(sample=>sample.center));
+    if(!curve)continue;
+    const points=curve.map(sample=>sample.center);
+    samples.set(ribbon.id,{points,bounds:boundsOf(points),
+      segments:points.slice(1).map((p,i)=>boundsOf([points[i]!,p]))});
   }
   for(let i=0;i<members.length;i++){
     const first=members[i]!,a=first.ribbon!,aa=samples.get(first.id);
@@ -128,15 +149,13 @@ export function inspectRibbonChainIntersections(
         a.sourceGlyphId===b.targetGlyphId||
         a.targetGlyphId===b.sourceGlyphId||
         a.targetGlyphId===b.targetGlyphId)continue;
-      for(let x=0;x<aa.length-1;x++){
-        const p=aa[x]!,q=aa[x+1]!;
-        for(let y=0;y<bb.length-1;y++){
-          const r=bb[y]!,s=bb[y+1]!;
-          if(Math.max(p.x,q.x)+1e-6<Math.min(r.x,s.x)||
-             Math.max(r.x,s.x)+1e-6<Math.min(p.x,q.x)||
-             Math.max(p.y,q.y)+1e-6<Math.min(r.y,s.y)||
-             Math.max(r.y,s.y)+1e-6<Math.min(p.y,q.y))continue;
-          const at=ribbonSampledIntersection(aa,x,bb,y);
+      if(!boundsOverlap(aa.bounds,bb.bounds))continue;
+      for(let x=0;x<aa.segments.length;x++){
+        const segment=aa.segments[x]!;
+        if(!boundsOverlap(segment,bb.bounds))continue;
+        for(let y=0;y<bb.segments.length;y++){
+          if(!boundsOverlap(segment,bb.segments[y]!))continue;
+          const at=ribbonSampledIntersection(aa.points,x,bb.points,y);
           if(at && !points.some(existing=>
             existing.firstRibbonId===first.id&&existing.secondRibbonId===second.id &&
             Math.hypot(existing.point.x-at.x,existing.point.y-at.y)<1))

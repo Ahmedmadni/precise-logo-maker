@@ -98,6 +98,25 @@ describe("selected Arabic ribbon chain crossing diagnostics",()=>{
     expect(svg).not.toContain("نقاط مراجعة تقاطع الكشائد");
   });
 
+  it("preserves a real midpoint crossing among distant links in a long chain",()=>{
+    const letters=[glyph("long-a",0,0),glyph("long-b",100,100),
+      glyph("long-c",0,100),glyph("long-d",100,0)];
+    for(let i=0;i<18;i++)letters.push(glyph("tail-"+i,200+i*100,0));
+    const links=letters.slice(1).map((g,i)=>link(letters[i]!,g));
+    const result=inspectRibbonChainIntersections([...letters,...links],links[0]!.id);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.firstRibbonId).toBe(links[0]!.id);
+    expect(result[0]?.secondRibbonId).toBe(links[2]!.id);
+    expect(result[0]?.point.x).toBeCloseTo(50,8);
+    expect(result[0]?.point.y).toBeCloseTo(50,8);
+  });
+
+  it("returns no crossings for a long spatially separated straight chain",()=>{
+    const letters=Array.from({length:25},(_,i)=>glyph("straight-"+i,i*100,0));
+    const links=letters.slice(1).map((g,i)=>link(letters[i]!,g));
+    expect(inspectRibbonChainIntersections([...letters,...links],links[12]!.id)).toEqual([]);
+  });
+
   it("does not mistake adjoining ribbon caps for nonadjacent crossing warnings",()=>{
     const ab=link(a,b),bc=link(b,c);
     const items=[a,b,c,ab,bc];
