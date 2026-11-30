@@ -39,6 +39,7 @@ import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCa
 import { glyphPointToWorld, moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
 import { moveLinkedCubicControl } from "../../calligraphy/handleCoupling";
 import { LetteringGlyph } from "./LetteringGlyph";
+import { CanvasVectorShape } from "./CanvasVectorShape";
 import {GlyphGroupTransformControls} from "./GlyphGroupTransformControls";
 import { GlyphContourOverlay } from "./GlyphContourOverlay";
 import { GlyphJoinOverlay } from "./GlyphJoinOverlay";
@@ -1413,33 +1414,13 @@ export function StudioCanvas() {
             {doc.objects.map((o) =>
               o.visible &&
               (!o.guide || (!guideLayer.hidden && (showGrids || guideLayer.edit))) ? (
-                <path
+                <CanvasVectorShape
                   key={o.id}
-                  transform={
-                    dragOffset && selection.includes(o.id) && !o.locked
-                      ? `translate(${dragOffset.x} ${dragOffset.y})`
-                      : undefined
-                  }
-                  d={geometryToPathData(
-                    groupPreview?.id===o.id&&groupPreview.source===o.geometry?groupPreview.next:handleDrag && handleDrag.objectId === o.id ? handleDrag.geometry : o.geometry,
-                  )}
-
-                  fillRule={o.geometry.kind==="path"&&o.geometry.holes?.length?"evenodd":"nonzero"}
-                  fill={o.guide ? "none" : o.style.fill}
-                  fillOpacity={o.style.fillOpacity ?? 1}
-                  opacity={o.guide ? 0.6 : (o.style.opacity ?? 1)}
-                  stroke={selection.includes(o.id) ? "var(--color-primary)" : o.style.stroke}
-                  strokeWidth={o.style.strokeWidth}
-                  strokeDasharray={
-                    o.guide
-                      ? "5 4"
-                      : o.style.dash && o.style.dash > 0
-                        ? `${o.style.dash} ${o.style.dash}`
-                        : undefined
-                  }
-                  strokeLinecap={o.style.cap ?? "round"}
-                  strokeLinejoin={o.style.join ?? "round"}
-                  vectorEffect="non-scaling-stroke"
+                  object={o}
+                  geometry={groupPreview?.id===o.id&&groupPreview.source===o.geometry?groupPreview.next:handleDrag && handleDrag.objectId === o.id ? handleDrag.geometry : o.geometry}
+                  selected={selection.includes(o.id)}
+                  offsetX={dragOffset && selection.includes(o.id) && !o.locked ? dragOffset.x : undefined}
+                  offsetY={dragOffset && selection.includes(o.id) && !o.locked ? dragOffset.y : undefined}
                 />
               ) : null,
             )}
