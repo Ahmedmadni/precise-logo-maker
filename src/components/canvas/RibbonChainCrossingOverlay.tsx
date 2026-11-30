@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { LetteringItem } from "../../calligraphy/model";
 import { inspectRibbonChainIntersections } from "../../calligraphy/ribbonChainIntersections";
 
@@ -7,8 +8,9 @@ export function RibbonChainCrossingOverlay({ribbonId,items,zoom}:{
   items:LetteringItem[];
   zoom:number;
 }){
+  // Zoom only changes marker size, not the world-coordinate intersections.
+  const points=useMemo(()=>inspectRibbonChainIntersections(items,ribbonId),[items,ribbonId]);
   if(!Number.isFinite(zoom)||zoom<=0)return null;
-  const points=inspectRibbonChainIntersections(items,ribbonId);
   if(points.length===0)return null;
   return <g data-ribbon-chain-diagnostic="true"
     aria-label={"نقاط مراجعة تقاطع الكشائد: "+points.length}
