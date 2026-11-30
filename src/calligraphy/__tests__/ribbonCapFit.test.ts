@@ -86,6 +86,28 @@ describe("opt-in Arabic kashida endpoint fit",()=>{
     expect(source.pathData).toBe("M0 0 L90 -30 L110 30 L20 60 Z");
   });
 
+  it("limits a centered cap to the nearer boundary of an off-center anchor",()=>{
+    const source={...a,joinAnchors:{exit:{x:100,y:5}}};
+    const target={...b,x:200};
+    const bridge=createRibbonLink(source,target,"exit","entry")!;
+    const fit=suggestRibbonCapFit(bridge,[source,target]);
+    expect(fit?.start?.width).toBeCloseTo(10,2);
+    expect(fit?.end?.width).toBeCloseTo(40,2);
+    expect(fit?.ribbon.startWidth).toBeCloseTo(10,2);
+    expect(source.joinAnchors.exit).toEqual({x:100,y:5});
+    expect(source.pathData).toBe(rectangle);
+    expect(bridge.ribbon!.startWidth).toBe(60);
+  });
+
+  it("does not fit a cap where the nearer boundary leaves insufficient width",()=>{
+    const source={...a,joinAnchors:{exit:{x:100,y:0.2}}};
+    const target={...b,x:200};
+    const bridge=createRibbonLink(source,target,"exit","entry")!;
+    const fit=suggestRibbonCapFit(bridge,[source,target]);
+    expect(fit?.start).toBeNull();
+    expect(fit?.end?.width).toBeCloseTo(40,2);
+  });
+
   it("round trips fitted widths/angles as an editable .logo without rewriting glyphs",()=>{
     const bridge=pair(),fit=suggestRibbonCapFit(bridge,[a,b])!;
     const letters=[a,b,{...bridge,ribbon:fit.ribbon}];
