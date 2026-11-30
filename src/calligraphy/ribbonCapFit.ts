@@ -132,10 +132,12 @@ export function suggestRibbonCapFit(bridge:LetteringItem,all:LetteringItem[]):Ri
     const oriented={x:n.x*sign,y:n.y*sign},along=dot(oriented,dir);
     if(along<Math.cos(70*Math.PI/180))return null;
     const inset=Math.min(8,Math.max(1.5,glyph.size*0.025));
-    const cut={x:edge.point.x+dir.x*inset*(start?-1:1),
-      y:edge.point.y+dir.y*inset*(start?-1:1)};
+    // Measure along the proposed cap, not perpendicular to the chord:
+    // the latter overstates thickness for an oblique approach.
+    const cut={x:edge.point.x+oriented.x*inset*(start?-1:1),
+      y:edge.point.y+oriented.y*inset*(start?-1:1)};
     if(!contained(cut,poly))return null;
-    const width=crossSection(cut,dir,poly);
+    const width=crossSection(cut,oriented,poly);
     if(width===null||width<0.8||width>150)return null;
     const angle=Math.atan2(dir.x*oriented.y-dir.y*oriented.x,along)*180/Math.PI;
     return {width:Number(width.toFixed(3)),angle:Number(angle.toFixed(2)),
