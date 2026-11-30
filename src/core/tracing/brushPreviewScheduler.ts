@@ -120,3 +120,12 @@ export function createLatestFrameComputation<T>(
     dispose:preview.dispose,
   };
 }
+
+/** Absolute outline edits need a final sample only when the pointer has
+ * actually changed position. A tap must not snap a handle to the contact. */
+export function hasNewOutlinePointer(
+  previous:{x:number;y:number}, next:{x:number;y:number},
+):boolean{
+  return Number.isFinite(next.x)&&Number.isFinite(next.y)&&
+    (previous.x!==next.x||previous.y!==next.y);
+}
