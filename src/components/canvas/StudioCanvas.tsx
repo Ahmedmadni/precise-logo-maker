@@ -27,7 +27,7 @@ import { edgeFieldFromImage, snapToEdge, type EdgeField } from "../../core/traci
 import { cleanStroke } from "../../core/tracing/simplify";
 import { appendBrushSamples, brushPressure, buildBrushStroke, type BrushSample } from "../../core/tracing/vectorBrush";
 import { vectorBrushPreviewOutline } from "../../core/tracing/brushPreview";
-import { createBrushPreviewScheduler, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFramePreview, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
 import {appendPenPoint} from "../../core/tracing/penTrace";
 import {hitObject} from "../../editor/objectHitTest";
 import { geometryToPathData } from "../../objects/render";
@@ -208,6 +208,28 @@ export function StudioCanvas() {
     value: number; dimension: number; rotation: number; pivot: Point;
   } | null>(null);
   const [nodePreview, setNodePreview] = useState<{ id: string; path: string } | null>(null);
+  const nodePreviewFrames = useRef<ReturnType<typeof createLatestFramePreview<{ id: string; path: string }>> | null>(null);
+  useEffect(() => {
+    const preview = createLatestFramePreview<{ id: string; path: string }>(setNodePreview);
+    nodePreviewFrames.current = preview;
+    return () => {
+      preview.dispose();
+      nodePreviewFrames.current = null;
+    };
+  }, []);
+  const beginNodePreview = (value: { id: string; path: string }) => {
+    nodePreviewFrames.current?.clear();
+    setNodePreview(value);
+  };
+  const finishNodePreview = (id: string, original: string) => {
+    const latest = nodePreviewFrames.current?.finish();
+    setNodePreview(null);
+    // Don't overwrite an outline changed by another editor action mid-gesture.
+    const current = useStudio.getState().doc.lettering?.find(item => item.id === id);
+    if (latest?.id === id && latest.path !== original && current?.pathData === original) {
+      updateLettering(id, { pathData: latest.path });
+    }
+  };
   const [dragOffset, setDragOffset] = useState<Point | null>(null);
   const [box, setBox] = useState<{ start: Point; end: Point } | null>(null);
   const [handleDrag, setHandleDrag] = useState<{
@@ -449,6 +471,7 @@ export function StudioCanvas() {
     ribbonDragRef.current = null;
     scaleDragRef.current = null;
     useStudio.setState({ letteringPreview: null });
+    nodePreviewFrames.current?.clear();
     setNodePreview(null);
     setLetterOffset(null);
     setDragOffset(null);
@@ -645,7 +668,7 @@ export function StudioCanvas() {
           setSelectedContourIndex(contourIndex);
           contourDragRef.current = { id: outline.id, index: contourIndex,
             path: outline.pathData, localStart };
-          setNodePreview({ id: outline.id, path: outline.pathData });
+          beginNodePreview({ id: outline.id, path: outline.pathData });
           return;
         }
       }
@@ -680,7 +703,7 @@ export function StudioCanvas() {
       if (editItem?.kind === "outline" && editItem.pathData && Number.isInteger(nodeId)) {
         setSelectedGlyphNodeId(nodeId);
         nodeDragRef.current = { id: editItem.id, nodeId, startPath: editItem.pathData };
-        setNodePreview({ id: editItem.id, path: editItem.pathData });
+        beginNodePreview({ id: editItem.id, path: editItem.pathData });
         return;
       }
       const validIds = new Set((doc.lettering ?? []).map((item) => item.id));
@@ -820,7 +843,7 @@ export function StudioCanvas() {
         if (current) {
           const path = moveOutlineContour(dragging.path, dragging.index,
             current.x - dragging.localStart.x, current.y - dragging.localStart.y);
-          if (path) setNodePreview({ id: item.id, path });
+          if (path) nodePreviewFrames.current?.enqueue({ id: item.id, path });
         }
       }
       return;
@@ -871,7 +894,7 @@ export function StudioCanvas() {
             ? moveLinkedCubicControl(drag.startPath, drag.nodeId, point.x, point.y, controlLinkMode)
               ?? moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles)
             : moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles);
-          if (path) setNodePreview({ id: item.id, path });
+          if (path) nodePreviewFrames.current?.enqueue({ id: item.id, path });
         }
       }
       return;
@@ -1049,9 +1072,7 @@ export function StudioCanvas() {
     if (contourDragRef.current) {
       const { id, path: original } = contourDragRef.current;
       contourDragRef.current = null;
-      const changed = nodePreview?.id === id && nodePreview.path !== original ? nodePreview.path : null;
-      setNodePreview(null);
-      if (changed) updateLettering(id, { pathData: changed });
+      finishNodePreview(id, original);
       return;
     }
     if (ribbonDragRef.current) {
@@ -1073,9 +1094,7 @@ export function StudioCanvas() {
       const id = nodeDragRef.current.id;
       const original = nodeDragRef.current.startPath;
       nodeDragRef.current = null;
-      const changed = nodePreview?.id === id && nodePreview.path !== original ? nodePreview.path : null;
-      setNodePreview(null);
-      if (changed) updateLettering(id, { pathData: changed });
+      finishNodePreview(id, original);
       return;
     }
     if (letterDragRef.current) {

@@ -58,3 +58,38 @@ export function createBrushPreviewScheduler<T=BrushSample>(
     },
   };
 }
+
+/** Frame-batched single-value preview; final commit reads the latest input,
+ * not the possibly older published React state. */
+export function createLatestFramePreview<T>(
+  publish: (value: T) => void,
+  clock?: BrushFrameClock,
+){
+  let latest: T | null = null;
+  let disposed = false;
+  const scheduler = createBrushPreviewScheduler<T>((values) => {
+    if (values.length) publish(values[0]!);
+  }, clock);
+  const clear = () => {
+    latest = null;
+    scheduler.clear();
+  };
+  return {
+    enqueue(value: T) {
+      if (disposed) return;
+      latest = value;
+      scheduler.enqueue([value]);
+    },
+    finish(): T | null {
+      const value = latest;
+      clear();
+      return value;
+    },
+    clear,
+    dispose() {
+      latest = null;
+      disposed = true;
+      scheduler.dispose();
+    },
+  };
+}

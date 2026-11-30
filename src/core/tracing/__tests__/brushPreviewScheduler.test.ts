@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBrushPreviewScheduler, type BrushFrameClock } from "../brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFramePreview, type BrushFrameClock } from "../brushPreviewScheduler";
 import { appendBrushSamples, vectorBrushOutline, DEFAULT_BRUSH, type BrushSample } from "../vectorBrush";
 
 function fakeClock() {
@@ -109,5 +109,42 @@ describe("frame-coalesced brush preview vs full-resolution SVG trace", () => {
     expect(Math.max(...shape.points.map(p=>p.x))).toBeGreaterThan(120);
     expect(shape.closed).toBe(true);
     scheduler.dispose();
+  });
+});
+
+describe("single-value outline drag preview", () => {
+  it("commits the newest path even when the last frame has not published", () => {
+    const frames = fakeClock();
+    const published: string[] = [];
+    const preview = createLatestFramePreview<string>(path => published.push(path), frames.clock);
+    preview.enqueue("M0 0 L1 1");
+    frames.tick();
+    preview.enqueue("M0 0 L2 2");
+    preview.enqueue("M0 0 L3 3");
+    expect(frames.scheduled.size).toBe(1);
+    expect(preview.finish()).toBe("M0 0 L3 3");
+    frames.tick();
+    expect(published).toEqual(["M0 0 L1 1"]);
+    expect(preview.finish()).toBeNull();
+  });
+
+  it("discards cancelled gestures and ignores late callbacks after disposal", () => {
+    const frames = fakeClock();
+    const published: string[] = [];
+    const preview = createLatestFramePreview<string>(path => published.push(path), frames.clock);
+    preview.enqueue("cancelled");
+    const stale = [...frames.scheduled.values()][0]!;
+    preview.clear();
+    stale();
+    expect(preview.finish()).toBeNull();
+    preview.enqueue("next");
+    frames.tick();
+    expect(published).toEqual(["next"]);
+    expect(preview.finish()).toBe("next");
+    preview.dispose();
+    preview.enqueue("disposed");
+    frames.tick();
+    expect(preview.finish()).toBeNull();
+    expect(published).toEqual(["next"]);
   });
 });
