@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { editOutlineNode, moveOutlineNodeWithHandles, glyphPointToWorld, outlineNodes, parseOutline, smoothOutlineAnchor, worldToGlyphPoint } from "../pathEditor";
+import { moveLinkedCubicControl } from "../handleCoupling";
 import { letteringSvg, createLettering, createOrnament } from "../model";
 
 describe("outline node editor", () => {
@@ -141,6 +142,33 @@ describe("outline node editor", () => {
     const moved = outlineNodes(moveOutlineNodeWithHandles(d, 0, 2, 3)!);
     expect(moved[3]).toMatchObject({ x: 20, y: 0 });
     expect(moved.slice(4)).toEqual(outlineNodes(d).slice(4));
+  });
+
+  it("keeps independent edits isolated when reusing a parsed outline", () => {
+    const source = "M0 0 C2.123456789 10 8 10 10 0 C14 -3 18 -10 20 0 Z M40 40 L50 50 Z";
+    const before = outlineNodes(source);
+    const first = moveOutlineNodeWithHandles(source, 1, 4, 6);
+    const second = moveOutlineNodeWithHandles(source, 1, 7, 9);
+    expect(first).toBe(editOutlineNode(source, 1, 4, 6));
+    expect(second).toBe(editOutlineNode(source, 1, 7, 9));
+    expect(outlineNodes(source)).toEqual(before);
+    expect(outlineNodes(second!).slice(2)).toEqual(before.slice(2));
+    expect(outlineNodes(first!)[1]).toMatchObject({x:4,y:6});
+  });
+
+  it("preserves detached contours and source precision during repeated linked edits", () => {
+    const source = "M0 0 C2.123456789 10 8 10 10 0 C14 -3 18 -10 20 0 Z M40 40 L50 50 Z";
+    const before = outlineNodes(source);
+    const smooth = moveLinkedCubicControl(source, 2, 6, 8, "smooth");
+    const symmetric = moveLinkedCubicControl(source, 2, 7, 4, "symmetric");
+    expect(smooth).not.toBeNull();
+    expect(symmetric).not.toBeNull();
+    const after = outlineNodes(symmetric!);
+    expect(after[1]).toEqual(before[1]);
+    expect(after[2]).toMatchObject({x:7,y:4});
+    expect(after[4]).toMatchObject({x:13,y:-4});
+    expect(after.slice(5)).toEqual(before.slice(5));
+    expect(outlineNodes(source)).toEqual(before);
   });
 
   it("exports ornaments as SVG paths without HTML text", () => {
