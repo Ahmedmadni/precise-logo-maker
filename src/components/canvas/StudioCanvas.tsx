@@ -27,7 +27,7 @@ import { edgeFieldFromImage, snapToEdge, type EdgeField } from "../../core/traci
 import { cleanStroke } from "../../core/tracing/simplify";
 import { appendBrushSamples, brushPressure, buildBrushStroke, type BrushSample } from "../../core/tracing/vectorBrush";
 import { vectorBrushPreviewOutline } from "../../core/tracing/brushPreview";
-import { createBrushPreviewScheduler, createLatestFrameComputation, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFrameComputation, hasNewOutlinePointer, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
 import {appendPenPoint} from "../../core/tracing/penTrace";
 import {hitObject} from "../../editor/objectHitTest";
 import { geometryToPathData } from "../../objects/render";
@@ -192,9 +192,9 @@ export function StudioCanvas() {
   const dragRef = useRef<{ start: Point; source: VectorObject[]; ids: string[]; targets:Geometry[] } | null>(null);
   const letterDragRef = useRef<{ id: string; start: Point; scope: "glyph" | "word"; groupId?: string } | null>(null);
   const [letterOffset, setLetterOffset] = useState<Point | null>(null);
-  const nodeDragRef = useRef<{ id: string; nodeId: number; startPath: string } | null>(null);
+  const nodeDragRef = useRef<{ id: string; nodeId: number; startPath: string; lastClient: Point } | null>(null);
   const contourDragRef = useRef<{
-    id: string; index: number; path: string; localStart: Point;
+    id: string; index: number; path: string; localStart: Point; lastClient: Point;
   } | null>(null);
   const joinDragRef = useRef<{ id: string; side: JoinSide } | null>(null);
   const ribbonDragRef = useRef<{
@@ -667,7 +667,7 @@ export function StudioCanvas() {
         if (localStart) {
           setSelectedContourIndex(contourIndex);
           contourDragRef.current = { id: outline.id, index: contourIndex,
-            path: outline.pathData, localStart };
+            path: outline.pathData, localStart, lastClient: pt(e.clientX,e.clientY) };
           beginNodePreview({ id: outline.id, path: outline.pathData });
           return;
         }
@@ -702,7 +702,7 @@ export function StudioCanvas() {
       const nodeId = rawIndex === null || rawIndex === undefined ? NaN : Number(rawIndex);
       if (editItem?.kind === "outline" && editItem.pathData && Number.isInteger(nodeId)) {
         setSelectedGlyphNodeId(nodeId);
-        nodeDragRef.current = { id: editItem.id, nodeId, startPath: editItem.pathData };
+        nodeDragRef.current = { id: editItem.id, nodeId, startPath: editItem.pathData, lastClient: pt(e.clientX,e.clientY) };
         beginNodePreview({ id: editItem.id, path: editItem.pathData });
         return;
       }
@@ -786,6 +786,31 @@ export function StudioCanvas() {
     }
   };
 
+  // Move and release share the same absolute path computation. Repeated
+  // screen positions (including a plain tap) must not snap a handle.
+  const queueOutlinePosition = (client:Point, world:Point) => {
+    const contour=contourDragRef.current;
+    const node=nodeDragRef.current;
+    const drag=contour??node;
+    if(!drag||!hasNewOutlinePointer(drag.lastClient,client))return;
+    const item=useStudio.getState().doc.lettering?.find(entry=>entry.id===drag.id);
+    if(!item||item.pathData!==(contour?contour.path:node!.startPath))return;
+    const local=worldToGlyphPoint(item,world.x,world.y);
+    if(!local||!Number.isFinite(local.x)||!Number.isFinite(local.y))return;
+    drag.lastClient=client;
+    nodePreviewFrames.current?.enqueue(()=>{
+      const path=contour
+        ?moveOutlineContour(contour.path,contour.index,local.x-contour.localStart.x,local.y-contour.localStart.y)
+        :node
+          ?controlLinkMode!=="free"
+            ?moveLinkedCubicControl(node.startPath,node.nodeId,local.x,local.y,controlLinkMode)
+              ??moveOutlineNodeWithHandles(node.startPath,node.nodeId,local.x,local.y,moveGlyphNodeHandles)
+            :moveOutlineNodeWithHandles(node.startPath,node.nodeId,local.x,local.y,moveGlyphNodeHandles)
+          :null;
+      return path?{id:item.id,path}:null;
+    });
+  };
+
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pointersRef.current.has(e.pointerId)) {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -836,18 +861,7 @@ export function StudioCanvas() {
     }
     if(knifeTarget&&!guideLayer.edit)return;
     if (contourDragRef.current) {
-      const dragging = contourDragRef.current;
-      const item = (doc.lettering ?? []).find((entry) => entry.id === dragging.id);
-      if (item) {
-        const current = worldToGlyphPoint(item, world.x, world.y);
-        if (current) {
-          nodePreviewFrames.current?.enqueue(() => {
-            const path = moveOutlineContour(dragging.path, dragging.index,
-              current.x - dragging.localStart.x, current.y - dragging.localStart.y);
-            return path ? { id: item.id, path } : null;
-          });
-        }
-      }
+      queueOutlinePosition(pt(e.clientX,e.clientY),world);
       return;
     }
     if (ribbonDragRef.current) {
@@ -887,20 +901,7 @@ export function StudioCanvas() {
       return;
     }
     if (nodeDragRef.current) {
-      const item = (doc.lettering ?? []).find((entry) => entry.id === nodeDragRef.current?.id);
-      if (item) {
-        const point = worldToGlyphPoint(item, world.x, world.y);
-        if (point) {
-          const drag = nodeDragRef.current;
-          nodePreviewFrames.current?.enqueue(() => {
-            const path = controlLinkMode !== "free"
-              ? moveLinkedCubicControl(drag.startPath, drag.nodeId, point.x, point.y, controlLinkMode)
-                ?? moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles)
-              : moveOutlineNodeWithHandles(drag.startPath, drag.nodeId, point.x, point.y, moveGlyphNodeHandles);
-            return path ? { id: item.id, path } : null;
-          });
-        }
-      }
+      queueOutlinePosition(pt(e.clientX,e.clientY),world);
       return;
     }
     if (letterDragRef.current) {
@@ -1074,6 +1075,7 @@ export function StudioCanvas() {
       return;
     }
     if (contourDragRef.current) {
+      if(e)queueOutlinePosition(pt(e.clientX,e.clientY),toWorld(e.clientX,e.clientY));
       const { id, path: original } = contourDragRef.current;
       contourDragRef.current = null;
       finishNodePreview(id, original);
@@ -1095,6 +1097,7 @@ export function StudioCanvas() {
       return;
     }
     if (nodeDragRef.current) {
+      if(e)queueOutlinePosition(pt(e.clientX,e.clientY),toWorld(e.clientX,e.clientY));
       const id = nodeDragRef.current.id;
       const original = nodeDragRef.current.startPath;
       nodeDragRef.current = null;
