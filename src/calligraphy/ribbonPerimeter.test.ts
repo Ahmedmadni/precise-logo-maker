@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import {ribbonEdgeCrossings, strictSegmentIntersection, analyzeRibbonSafety, suggestRibbonSafetyAdjustment} from "./ribbonSafety";
-import {createRibbonLink} from "./ribbonJoin";
+import {createRibbonLink,ribbonRenderSteps} from "./ribbonJoin";
 import type {LetteringItem} from "./model";
 
 const points=(values: number[][])=>values.map(([x,y])=>({x:x!,y:y!}));
@@ -59,6 +59,16 @@ describe("tension-first ribbon correction",()=>{
     expect(suggestion.after.needsReview).toBe(false);
     expect(suggestion.ribbon).toMatchObject({curvature:spec.curvature,startAngle:70,endAngle:70,startWidth:0.8,endWidth:0.8});
     expect(bridge.ribbon.tension).toBe(0.05);
+  });
+  it("keeps centerline turn diagnostics unchanged when nib styling changes render resolution",()=>{
+    const a=glyph("a",0),b=glyph("b",100),base=createRibbonLink(a,b)!;
+    const spec={...base.ribbon!,tension:0.2,curvature:0.5,startAngle:-70,endAngle:70,startWidth:0.8,endWidth:0.8,nibContrast:0};
+    const styled={...spec,nibContrast:0.8};
+    expect(ribbonRenderSteps(styled)).toBeGreaterThan(ribbonRenderSteps(spec));
+    const plain=analyzeRibbonSafety({...base,ribbon:spec},[a,b])!;
+    const contrasting=analyzeRibbonSafety({...base,ribbon:styled},[a,b])!;
+    expect(plain.sharpTurns).toBeGreaterThan(0);
+    expect(contrasting.sharpTurns).toBe(plain.sharpTurns);
   });
   it("does not propose a tension change for an already safe straight ribbon",()=>{
     const a=glyph("a",0),b=glyph("b",100),bridge=createRibbonLink(a,b)!;
