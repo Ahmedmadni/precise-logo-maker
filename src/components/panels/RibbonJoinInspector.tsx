@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Copy, Link2, Merge, Trash2 } from "lucide-react";
 import type { LetteringItem } from "../../calligraphy/model";
 import { buildRibbonPath, DEFAULT_RIBBON, type RibbonLink } from "../../calligraphy/ribbonJoin";
@@ -9,6 +9,7 @@ import { useStudio } from "../../store/studioStore";
 import { inspectRibbonChain } from "../../calligraphy/bakeUnion";
 import { inspectRibbonChainIntersections } from "../../calligraphy/ribbonChainIntersections";
 
+const EMPTY_LETTERING: LetteringItem[] = [];
 const line = "min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground";
 const fields = [
   { key: "startWidth", label: "سُمك بداية الوصلة", min: 1, max: 100, step: 1, factor: 1 },
@@ -18,7 +19,7 @@ const fields = [
 ] as const;
 
 export function RibbonJoinInspector({ item }: { item: LetteringItem }) {
-  const doc = useStudio((s) => s.doc);
+  const lettering = useStudio((s) => s.doc.lettering) ?? EMPTY_LETTERING;
   const update = useStudio((s) => s.updateLettering);
   const preview = useStudio((s) => s.letteringPreview);
   const setPreview = useStudio((s) => s.setLetteringPreview);
@@ -30,21 +31,29 @@ export function RibbonJoinInspector({ item }: { item: LetteringItem }) {
   const [bakeError, setBakeError] = useState("");
   const [repairNotice, setRepairNotice] = useState("");
   const [capNotice, setCapNotice] = useState("");
-  if (!item.ribbon || item.kind !== "bridge") return null;
   const ribbon = preview?.id === item.id && preview.patch.ribbon
     ? preview.patch.ribbon : item.ribbon;
-  const shown = { ...item, ribbon };
-  const source = (doc.lettering ?? []).find((x) => x.id === ribbon.sourceGlyphId);
-  const target = (doc.lettering ?? []).find((x) => x.id === ribbon.targetGlyphId);
-  const path = buildRibbonPath(shown, doc.lettering ?? []);
-  const handleGeometry = ribbonHandleGeometry(shown, doc.lettering ?? []);
-  const widthRisk = !!handleGeometry && isRibbonWidthRisk(ribbon, handleGeometry);
-  const geometrySafety = analyzeRibbonSafety(shown, doc.lettering ?? []);
-  const chain = inspectRibbonChain(doc.lettering ?? [], item.id);
-  const chainCrossings = inspectRibbonChainIntersections(
-    (doc.lettering ?? []).map((part) => preview?.id === part.id
-      ? { ...part, ...preview.patch } : part), item.id);
-  const capFit = suggestRibbonCapFit(shown, doc.lettering ?? []);
+  // Notices and unrelated document changes must not re-run geometry analysis.
+  // Hooks stay unconditional even when the selected item stops being a bridge.
+  const analysis = useMemo(() => {
+    if (!item.ribbon || item.kind !== "bridge" || !ribbon) return null;
+    const shown = { ...item, ribbon };
+    const source = lettering.find((x) => x.id === ribbon.sourceGlyphId);
+    const target = lettering.find((x) => x.id === ribbon.targetGlyphId);
+    const path = buildRibbonPath(shown, lettering);
+    const handleGeometry = ribbonHandleGeometry(shown, lettering);
+    const widthRisk = !!handleGeometry && isRibbonWidthRisk(ribbon, handleGeometry);
+    const geometrySafety = analyzeRibbonSafety(shown, lettering);
+    const capFit = suggestRibbonCapFit(shown, lettering);
+    return { shown, source, target, path, handleGeometry, widthRisk, geometrySafety, capFit };
+  }, [item, ribbon, lettering]);
+  const chain = useMemo(() => inspectRibbonChain(lettering, item.id), [lettering, item.id]);
+  const chainCrossings = useMemo(() => inspectRibbonChainIntersections(
+    preview ? lettering.map((part) => preview.id === part.id
+      ? { ...part, ...preview.patch } : part) : lettering, item.id),
+    [lettering, preview, item.id]);
+  if (!analysis || !ribbon) return null;
+  const { shown, source, target, path, handleGeometry, widthRisk, geometrySafety, capFit } = analysis;
   // Preview live while dragging, then keep exactly one Undo entry per gesture.
   const change = (key: keyof RibbonLink, value: number) => {
     if (!Number.isFinite(value)) return;
@@ -52,7 +61,7 @@ export function RibbonJoinInspector({ item }: { item: LetteringItem }) {
   };
   const finish = () => commitPreview();
   const repair = () => {
-    const proposed = suggestRibbonSafetyAdjustment(shown, doc.lettering ?? []);
+    const proposed = suggestRibbonSafetyAdjustment(shown, lettering);
     if (!proposed) {
       setRepairNotice("لم أجد تعديلًا هندسيًا آمنًا ضمن حدود الوصلة. جرّب تحريك الحرفين أو نقاط الاتصال يدويًا.");
       return;
@@ -66,7 +75,7 @@ export function RibbonJoinInspector({ item }: { item: LetteringItem }) {
         : "لم يرصد الفحص المتقطع مشكلات في الوصلة الجديدة. راجع النتيجة بصريًا قبل الدمج."));
   };
   const applyCapFit = () => {
-    const proposed = suggestRibbonCapFit(shown, doc.lettering ?? []);
+    const proposed = suggestRibbonCapFit(shown, lettering);
     if (!proposed) {
       setCapNotice("تعذر إيجاد ضبط موثوق لطرفَي الوصلة؛ ثبّت نقاط الاتصال على حدود الحروف أو حررها يدويًا.");
       return;
