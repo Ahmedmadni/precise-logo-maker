@@ -92,7 +92,13 @@ function crossSection(p:Point,d:Point,poly:Point[]):number|null{
   values.sort((a,b)=>a-b);
   for(let i=0;i+1<values.length;i+=2){
     const a=values[i]!,b=values[i+1]!;
-    if(a<=0.01&&b>=-0.01&&b-a>0.5)return b-a;
+    // Ribbon caps are centered on the join anchor. The full interval
+    // overflows the closer boundary when the anchor is off-center.
+    // Use only the symmetric clearance; do not silently move the anchor.
+    if(a<=0&&b>=0){
+      const centeredWidth=2*Math.min(-a,b);
+      return centeredWidth>0.5?centeredWidth:null;
+    }
   }
   return null;
 }
