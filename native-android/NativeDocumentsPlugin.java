@@ -62,7 +62,8 @@ public class NativeDocumentsPlugin extends Plugin {
                 return;
             }
             Uri uri = result.getData().getData();
-            try (OutputStream stream = getContext().getContentResolver().openOutputStream(uri, "w")) {
+            // Request truncation explicitly: providers may interpret "w" without truncating.
+            try (OutputStream stream = getContext().getContentResolver().openOutputStream(uri, "wt")) {
                 if (stream == null) throw new java.io.IOException("Document is not writable");
                 stream.write(bytes);
                 stream.flush();
