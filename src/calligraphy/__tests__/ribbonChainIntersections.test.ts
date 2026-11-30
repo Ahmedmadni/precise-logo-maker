@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createLettering, type LetteringItem } from "../model";
 import { createRibbonLink } from "../ribbonJoin";
 import {
-  inspectRibbonChainIntersections, ribbonCenterlineIntersection,
+  inspectRibbonChainIntersections, ribbonCenterlineIntersection, ribbonSampledIntersection,
 } from "../ribbonChainIntersections";
 import { buildSvgDocument } from "../../objects/export";
 import type { DocumentState } from "../../store/studioStore";
@@ -50,6 +50,32 @@ describe("selected Arabic ribbon chain crossing diagnostics",()=>{
     expect(crossing?.x).toBeCloseTo(0.01,8);
     expect(crossing?.y).toBeCloseTo(0,8);
     expect(ribbonCenterlineIntersection(a,b,point(0,-1),point(0,1))).toBeNull();
+  });
+
+  it("finds crossings at one or both interior sample vertices",()=>{
+    const horizontal=[point(-10,0),point(0,0),point(10,0)];
+    const vertical=[point(0,-10),point(0,0),point(0,10)];
+    expect(ribbonSampledIntersection(horizontal,0,vertical,0)).toEqual(point(0,0));
+    expect(ribbonSampledIntersection(horizontal,1,vertical,1)).toEqual(point(0,0));
+    expect(ribbonSampledIntersection(horizontal,0,[point(0,-10),point(0,10)],0)).toEqual(point(0,0));
+  });
+
+  it("rejects interior tangencies, shared rays and actual endpoints",()=>{
+    const horizontal=[point(-10,0),point(0,0),point(10,0)];
+    const touch=[point(-5,5),point(0,0),point(5,5)];
+    expect(ribbonSampledIntersection(horizontal,0,touch,0)).toBeNull();
+    expect(ribbonSampledIntersection(horizontal,1,[point(0,0),point(0,10)],0)).toBeNull();
+    expect(ribbonSampledIntersection(horizontal,0,[point(-5,0),point(0,0),point(0,10)],0)).toBeNull();
+  });
+
+  it("reports a chain crossing exactly at both mid-samples once",()=>{
+    const a=glyph("mid-a",0,0),b=glyph("mid-b",100,100);
+    const c=glyph("mid-c",0,100),d=glyph("mid-d",100,0);
+    const ab=link(a,b),bc=link(b,c),cd=link(c,d);
+    const result=inspectRibbonChainIntersections([a,b,c,d,ab,bc,cd],ab.id);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.point.x).toBeCloseTo(50,8);
+    expect(result[0]?.point.y).toBeCloseTo(50,8);
   });
 
   it("identifies crossing of non-neighboring strokes within one selected chain",()=>{
