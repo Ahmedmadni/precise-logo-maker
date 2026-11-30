@@ -18,7 +18,12 @@ export function linkedCubicControl(d: string, nodeId: number):
   { control: Ref; opposite: Ref; anchor: { x: number; y: number } } | null {
   if (!Number.isSafeInteger(nodeId) || nodeId < 0) return null;
   const segments = parseOutline(d);
-  if (!segments) return null;
+  return segments ? findLinkedCubicControl(segments, nodeId) : null;
+}
+
+function findLinkedCubicControl(segments: Segments, nodeId: number):
+  { control: Ref; opposite: Ref; anchor: { x: number; y: number } } | null {
+  if (!Number.isSafeInteger(nodeId) || nodeId < 0) return null;
   let index = -1, pair = -1, offset = 0;
   for (let i = 0; i < segments.length; i++) {
     const count = segments[i]!.values.length / 2;
@@ -82,10 +87,10 @@ export function moveLinkedCubicControl(
   if (!finite(x) || !finite(y)) return null;
   if (mode === "free") return editOutlineNode(d, nodeId, x, y);
   if (mode !== "smooth" && mode !== "symmetric") return null;
-  const linked = linkedCubicControl(d, nodeId);
-  if (!linked) return null;
   const segments = parseOutline(d);
   if (!segments) return null;
+  const linked = findLinkedCubicControl(segments, nodeId);
+  if (!linked) return null;
   const { control, opposite, anchor } = linked;
   const handle = segments[control.segment]!;
   const other = segments[opposite.segment]!;
