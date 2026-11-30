@@ -1,5 +1,5 @@
 import type { LetteringItem } from "./model";
-import { isValidRibbon, sampleRibbon, ribbonRenderSteps, type RibbonLink } from "./ribbonJoin";
+import { isValidRibbon, sampleRibbon, type RibbonLink } from "./ribbonJoin";
 
 type Point={x:number;y:number};
 const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
@@ -65,9 +65,13 @@ export interface RibbonSafety {
 export function analyzeRibbonSafety(
   bridge:LetteringItem, all:LetteringItem[],
 ):RibbonSafety|null {
-  const steps=bridge.ribbon?Math.max(48,ribbonRenderSteps(bridge.ribbon)):48;
-  const samples=sampleRibbon(bridge,all,steps);
-  if(!samples)return null;
+  // Fixed diagnostic resolutions keep candidate comparisons independent of
+  // the renderer's width-, nib- and angle-dependent sampling budget.
+  // Retain the original 48-step reference for the per-step 45° turn warning;
+  // inspect the perimeter at the maximum supported resolution.
+  const samples=sampleRibbon(bridge,all,64);
+  const turnSamples=sampleRibbon(bridge,all,48);
+  if(!samples||!turnSamples)return null;
   const first=samples[0]!.center,last=samples.at(-1)!.center;
   const distance=Math.hypot(last.x-first.x,last.y-first.y);
   const maxWidth=Math.max(...samples.map(s=>s.width));
@@ -81,8 +85,8 @@ export function analyzeRibbonSafety(
     y:s.center.y-s.normal.y*s.width/2,
   }));
   let sharpTurns=0;
-  for(let i=1;i<samples.length;i++){
-    const a=samples[i-1]!.normal,b=samples[i]!.normal;
+  for(let i=1;i<turnSamples.length;i++){
+    const a=turnSamples[i-1]!.normal,b=turnSamples[i]!.normal;
     const dot=Math.max(-1,Math.min(1,a.x*b.x+a.y*b.y));
     if(Math.acos(dot)>Math.PI/4)sharpTurns++;
   }
