@@ -27,6 +27,57 @@ export function ribbonCenterlineIntersection(a:Point,b:Point,c:Point,d:Point):Po
   return finite(point)?point:null;
 }
 
+// A sampled vertex belongs to the interior of a curve, not necessarily to
+// its true endpoint. Inspect both incident rays when a contact is at a vertex.
+const contactTolerance=1e-8;
+function incidentAngles(curve:Point[],i:number,p:Point):number[]|null{
+  const a=curve[i],b=curve[i+1];
+  if(!a||!b||![a,b,p].every(finite))return null;
+  const near=(q:Point)=>Math.hypot(q.x-p.x,q.y-p.y)<=contactTolerance;
+  const atA=near(a),atB=near(b);
+  if(atA&&atB)return null;
+  let origin=p,previous=a,next=b;
+  if(atA||atB){
+    const index=atA?i:i+1;
+    if(index===0||index===curve.length-1)return null;
+    origin=curve[index]!;
+    previous=curve[index-1]!;
+    next=curve[index+1]!;
+  }else{
+    const ab=subtract(b,a),ap=subtract(p,a);
+    const length=Math.hypot(ab.x,ab.y);
+    if(length<=contactTolerance||Math.abs(cross(ab,ap))/length>contactTolerance)return null;
+    const along=(ab.x*ap.x+ab.y*ap.y)/length;
+    if(!(along>0&&along<length))return null;
+  }
+  const rays=[subtract(previous,origin),subtract(next,origin)];
+  if(rays.some(v=>!finite(v)||Math.hypot(v.x,v.y)<=contactTolerance))return null;
+  return rays.map(v=>Math.atan2(v.y,v.x));
+}
+
+/** Strict crossing of sampled polylines, including their interior vertices.
+ * The four incident rays must alternate around the contact; a tangent touch,
+ * shared ray, or true endpoint is not a crossing. */
+export function ribbonSampledIntersection(a:Point[],i:number,b:Point[],j:number):Point|null{
+  const p=a[i],q=a[i+1],r=b[j],s=b[j+1];
+  if(!p||!q||!r||!s)return null;
+  const strict=ribbonCenterlineIntersection(p,q,r,s);
+  if(strict)return strict;
+  for(const candidate of [p,q,r,s]){
+    const left=incidentAngles(a,i,candidate),right=incidentAngles(b,j,candidate);
+    if(!left||!right)continue;
+    const rays=[...left.map(angle=>({angle,side:0})),...right.map(angle=>({angle,side:1}))]
+      .sort((u,v)=>u.angle-v.angle);
+    const alternating=rays.every((ray,k)=>{
+      const next=rays[(k+1)%4]!;
+      const gap=next.angle-ray.angle+(k===3?2*Math.PI:0);
+      return gap>1e-8&&ray.side!==next.side;
+    });
+    if(alternating)return candidate;
+  }
+  return null;
+}
+
 /**
  * Inspect only the visible, connected ribbon component of the selected
  * ribbon, with a hard size bound to keep tablet and pen feedback responsive.
@@ -85,7 +136,7 @@ export function inspectRibbonChainIntersections(
              Math.max(r.x,s.x)+1e-6<Math.min(p.x,q.x)||
              Math.max(p.y,q.y)+1e-6<Math.min(r.y,s.y)||
              Math.max(r.y,s.y)+1e-6<Math.min(p.y,q.y))continue;
-          const at=ribbonCenterlineIntersection(p,q,r,s);
+          const at=ribbonSampledIntersection(aa,x,bb,y);
           if(at && !points.some(existing=>
             existing.firstRibbonId===first.id&&existing.secondRibbonId===second.id &&
             Math.hypot(existing.point.x-at.x,existing.point.y-at.y)<1))
