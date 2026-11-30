@@ -50,10 +50,9 @@ describe("opt-in Arabic kashida endpoint fit",()=>{
     const bridge=createRibbonLink(corner,b,"exit","entry")!;
     const fit=suggestRibbonCapFit(bridge,[corner,b]);
     expect(fit?.start).toBeNull();
-    // The terminal is 40 units tall, but this chord slopes 20/50:
-    // the section perpendicular to the chord is longer by sec(theta).
-    const expected = 40 * Math.hypot(50, 20) / 50;
-    expect(fit?.end?.width).toBeCloseTo(expected, 2);
+    // The approach chord is oblique, but the fitted cap follows the
+    // vertical terminal. Its actual thickness is still 40 units.
+    expect(fit?.end?.width).toBeCloseTo(40, 2);
   });
 
   it("refuses off-contour and invalid geometry rather than guessing",()=>{
@@ -74,6 +73,17 @@ describe("opt-in Arabic kashida endpoint fit",()=>{
     expect(fit?.start).not.toBeNull();
     expect(Math.abs(fit!.start!.angle)).toBeGreaterThan(10);
     expect(Math.abs(fit!.start!.angle)).toBeLessThanOrEqual(70);
+  });
+
+  it("measures the perpendicular thickness of a rotated rectangular terminal",()=>{
+    const source={...glyph("inclined",0,"source","M0 0 L90 -30 L110 30 L20 60 Z"),
+      joinAnchors:{exit:{x:100,y:0}}};
+    const target=glyph("distant",260,"target");
+    const bridge=createRibbonLink(source,target,"exit","entry")!;
+    const fit=suggestRibbonCapFit(bridge,[source,target]);
+    expect(fit?.start?.width).toBeCloseTo(Math.hypot(20,60),2);
+    expect(Math.abs(fit!.start!.angle)).toBeGreaterThan(5);
+    expect(source.pathData).toBe("M0 0 L90 -30 L110 30 L20 60 Z");
   });
 
   it("round trips fitted widths/angles as an editable .logo without rewriting glyphs",()=>{
