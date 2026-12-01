@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { type LetteringItem, letteringSvg } from "../../calligraphy/model";
-import { buildSvgDocument } from "../export";
-import { parseProject, serializeProject } from "../project";
-import type { DocumentState } from "../../store/studioStore";
+import { type LetteringItem, letteringSvg } from "../calligraphy/model";
+import { buildSvgDocument } from "./export";
+import { parseProject, serializeProject } from "./project";
+import type { DocumentState } from "../store/studioStore";
 
 const base: LetteringItem = {
   id: "title", kind: "text", x: 100, y: 120, size: 80,
