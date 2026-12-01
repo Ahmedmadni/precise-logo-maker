@@ -22,6 +22,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
   return await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error ?? new Error("File encoding failed"));
+    reader.onabort = () => reject(reader.error ?? new Error("File encoding aborted"));
     reader.onload = () => {
       if (typeof reader.result !== "string") {
         reject(new Error("File encoding failed"));
