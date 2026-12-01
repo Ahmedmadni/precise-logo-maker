@@ -36,10 +36,11 @@ import { createLettering, type LetteringItem } from "../../calligraphy/model";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
 import {preciseGlyphBounds} from "../../calligraphy/morph";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
-import { glyphPointToWorld, moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
+import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
 import { moveLinkedCubicControl } from "../../calligraphy/handleCoupling";
 import { LetteringGlyph } from "./LetteringGlyph";
 import { CanvasVectorShape } from "./CanvasVectorShape";
+import { GlyphNodeOverlay } from "./GlyphNodeOverlay";
 import {GlyphGroupTransformControls} from "./GlyphGroupTransformControls";
 import { GlyphContourOverlay } from "./GlyphContourOverlay";
 import { GlyphJoinOverlay } from "./GlyphJoinOverlay";
@@ -54,7 +55,7 @@ import { GlyphTransformHandles, glyphTransformHandles } from "./GlyphTransformHa
 import { touchPair, pinchView, shouldIgnorePalmContact, shouldPrioritizeStylus, type PinchSnapshot } from "./touchGestures";
 import { CanvasZoomControls } from "./CanvasZoomControls";
 import { GlyphOverlapPicker } from "./GlyphOverlapPicker";
-import { chooseOverlappingGlyph, uniqueGlyphStack, visibleBezierNodes, type OverlapTap } from "./glyphSelection";
+import { chooseOverlappingGlyph, uniqueGlyphStack, type OverlapTap } from "./glyphSelection";
 import { artboardWorldBounds, GUIDE_COLOR, useStudio } from "../../store/studioStore";
 import { GridLayer } from "./GridLayer";
 import { SnapIndicator } from "./SnapIndicator";
@@ -1473,21 +1474,9 @@ export function StudioCanvas() {
               zoom={view.zoom} />)}
           {/* Editable font-outline anchor and Bézier handles. Kept out of SVG exports. */}
           {editGlyphNodes && tool === "select" && (doc.lettering ?? []).filter((item) => item.id === selectedLetteringId && item.kind === "outline").map((item) =>
-            <g key={`handles-${item.id}`}>
-              {visibleBezierNodes(outlineNodes(nodePreview?.id === item.id ? nodePreview.path : item.pathData ?? "").slice(0, 350),
-                selectedGlyphNodeId, item, view.zoom, showAllGlyphNodes).map((n) => {
-                const worldPoint = glyphPointToWorld(item, n.x, n.y);
-                return <g key={n.id} data-outline-node={n.id}
-                  className="cursor-crosshair" aria-label={n.role === "anchor" ? "نقطة تثبيت الحرف" : "مقبض منحنى Bézier"}>
-                  <circle cx={worldPoint.x} cy={worldPoint.y}
-                    r={18 / view.zoom} fill="transparent" stroke="none" pointerEvents="all" />
-                  <circle cx={worldPoint.x} cy={worldPoint.y}
-                    r={(n.id === selectedGlyphNodeId ? 8 : 6) / view.zoom}
-                    fill={n.role === "anchor" ? "var(--color-primary)" : "#45c5d5"}
-                    stroke="#171717" strokeWidth={1.5 / view.zoom} pointerEvents="none" />
-                </g>;
-              })}
-            </g>
+            <GlyphNodeOverlay key={`handles-${item.id}`} item={item}
+              path={nodePreview?.id === item.id ? nodePreview.path : item.pathData ?? ""}
+              selectedId={selectedGlyphNodeId} zoom={view.zoom} showAll={showAllGlyphNodes} />
           )}
           {/* Draft preview */}
           {preview && (
