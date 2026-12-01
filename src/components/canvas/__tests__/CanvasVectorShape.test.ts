@@ -24,6 +24,26 @@ describe("canvas vector shape rendering", () => {
     expect(html).toContain('stroke-dasharray="4 4"');
     expect(html).toContain('opacity="0.7"');
   });
+  it("uses the live geometry fill rule when preview adds or removes holes", () => {
+    const solid = { kind: "path" as const, closed: true, points: [{x:0,y:0},{x:20,y:0},{x:20,y:20}] };
+    const withHole = renderToStaticMarkup(createElement(CanvasVectorShape, {
+      object: {...object, geometry:solid}, geometry:object.geometry, selected:false,
+    }));
+    expect(withHole).toContain('fill-rule="evenodd"');
+    const withoutHole = renderToStaticMarkup(createElement(CanvasVectorShape, {
+      object, geometry:solid, selected:false,
+    }));
+    expect(withoutHole).toContain('fill-rule="nonzero"');
+  });
+  it("ignores holes that are not serialized for open paths or incomplete rings", () => {
+    const solid = { kind: "path" as const, closed: false, points: [{x:0,y:0},{x:20,y:0},{x:20,y:20}], holes: [[{x:2,y:2},{x:5,y:2},{x:5,y:5}]] };
+    for (const geometry of [solid, {...solid, closed:true, holes:[[{x:2,y:2}]]}]) {
+      const html = renderToStaticMarkup(createElement(CanvasVectorShape, {
+        object, geometry, selected:false,
+      }));
+      expect(html).toContain('fill-rule="nonzero"');
+    }
+  });
   it("renders transient geometry rather than the committed shape and preserves guide styling", () => {
     const geometry = {kind:"line" as const,a:{x:1,y:2},b:{x:8,y:9}};
     const html = renderToStaticMarkup(createElement(CanvasVectorShape, {
