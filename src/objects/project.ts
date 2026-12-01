@@ -35,6 +35,14 @@ export const parseProject = (raw: string): DocumentState | null => {
     }
     if(![doc.artboard.width,doc.artboard.height].every(n=>Number.isFinite(n)&&n>0))return null;
     if(doc.lettering!==undefined&&(!Array.isArray(doc.lettering)||doc.lettering.some(i=>!i||typeof i.id!=="string"||!["outline","text","haraka","ornament","bridge"].includes(i.kind)||![i.x,i.y,i.size,i.rotation].every(Number.isFinite)||typeof i.color!=="string")))return null;
+    // Imported project text and outline payloads must not reach string-only
+    // editors or SVG exporters as arrays, numbers or objects. Missing/null
+    // optional legacy fields retain their existing empty-value fallback.
+    if (doc.lettering?.some(item =>
+      [item.text, item.pathData, item.markPathData].some(
+        value => value != null && typeof value !== "string"
+      )
+    )) return null;
     const validPoint=(p:unknown):boolean=>!!p&&typeof p==="object"&&"x" in p&&"y" in p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y);
     for(const object of doc.objects){
       if(!object||typeof object.id!=="string"||typeof object.name!=="string"||!object.style||typeof object.style.stroke!=="string"||typeof object.style.fill!=="string"||!Number.isFinite(object.style.strokeWidth)||!object.geometry)return null;
