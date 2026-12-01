@@ -135,8 +135,10 @@ export const fontFamily = (font: FontPreset | undefined): string => {
     default: return '"Amiri", serif';
   }
 };
+// XML 1.0 excludes control characters and lone UTF-16 surrogates. Keep
+// all valid Unicode code points, including Arabic marks and astral glyphs.
 export const xmlEscape = (value: string): string =>
-  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  value.replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "\uFFFD").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
 export const safeColor = (value: string | undefined): string =>
@@ -181,5 +183,5 @@ export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []
     return `  <g ${attrs}><path d="${path}" transform="translate(${-size / 2} ${-size / 2}) scale(${size / 100})" fill-rule="evenodd" /></g>`;
   }
   const family = xmlEscape(fontFamily(item.font));
-  return `  <g ${attrs}><text x="0" y="0" font-size="${size}" font-family="${family}" direction="rtl" unicode-bidi="plaintext" text-anchor="middle">${xmlEscape(typeof item.text === "string" ? item.text.slice(0, 300) : "")}</text></g>`;
+  return `  <g ${attrs}><text x="0" y="0" font-size="${size}" font-family="${family}" direction="rtl" unicode-bidi="plaintext" text-anchor="middle">${xmlEscape(typeof item.text === "string" ? item.text : "")}</text></g>`;
 };
