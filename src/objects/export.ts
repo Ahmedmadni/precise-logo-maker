@@ -1,10 +1,7 @@
 import type { Artboard, DocumentState } from "../store/studioStore";
 import { geometryToPathData } from "./render";
 import type { VectorObject } from "../core/geometry/types";
-import { letteringSvg } from "../calligraphy/model";
-
-const escapeXml = (s: string): string =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+import { letteringSvg, xmlEscape } from "../calligraphy/model";
 
 /** Protect SVG exports from malformed imported project style values. */
 const safePaint = (value: string): string =>
@@ -22,7 +19,7 @@ const objectToSvg = (o: VectorObject): string => {
     opacity01(s.opacity) !== 1 ? ` opacity="${opacity01(s.opacity)}"` : "",
     s.dash && Number.isFinite(s.dash) && s.dash > 0 ? ` stroke-dasharray="${s.dash} ${s.dash}"` : "",
   ].join("");
-  return `  <path id="${escapeXml(o.id)}" data-name="${escapeXml(o.name)}" d="${geometryToPathData(
+  return `  <path id="${xmlEscape(o.id)}" data-name="${xmlEscape(o.name)}" d="${geometryToPathData(
     o.geometry,
   )}"${o.geometry.kind==="path"&&o.geometry.holes?.length?' fill-rule="evenodd"':""} fill="${safePaint(s.fill)}" stroke="${safePaint(s.stroke)}" stroke-width="${Number.isFinite(s.strokeWidth) ? Math.max(0, s.strokeWidth) : 0}" stroke-linecap="${safeCap(s.cap)}" stroke-linejoin="${safeJoin(s.join)}"${extras} />`;
 };
