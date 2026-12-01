@@ -181,5 +181,5 @@ export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []
     return `  <g ${attrs}><path d="${path}" transform="translate(${-size / 2} ${-size / 2}) scale(${size / 100})" fill-rule="evenodd" /></g>`;
   }
   const family = xmlEscape(fontFamily(item.font));
-  return `  <g ${attrs}><text x="0" y="0" font-size="${size}" font-family="${family}" direction="rtl" unicode-bidi="plaintext" text-anchor="middle">${xmlEscape((item.text ?? "").slice(0, 300))}</text></g>`;
+  return `  <g ${attrs}><text x="0" y="0" font-size="${size}" font-family="${family}" direction="rtl" unicode-bidi="plaintext" text-anchor="middle">${xmlEscape(typeof item.text === "string" ? item.text.slice(0, 300) : "")}</text></g>`;
 };
