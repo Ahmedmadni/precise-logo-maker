@@ -80,11 +80,14 @@ export const buildSvgDocument = (
 export const downloadSvg = (doc: DocumentState, filename = "logo.svg", options: ExportOptions = { background: true }): void => {
   const blob = new Blob([buildSvgDocument(doc, options)], { type: "image/svg+xml" });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
 };
 
 /** Rasterises the exported SVG to a PNG blob at the requested pixel width. */
@@ -105,7 +108,10 @@ export const renderPng = async (doc: DocumentState, size: number, options: Expor
       const timeout=setTimeout(()=>finish(new Error("SVG rasterisation timed out")),30000);
       image.onload = () => finish();
       image.onerror = () => finish(new Error("Failed to rasterise SVG"));
-      image.src = url;
+      try { image.src = url; }
+      catch (error) {
+        finish(error instanceof Error ? error : new Error("Failed to load SVG image"));
+      }
     });
     canvas = document.createElement("canvas");
     canvas.width = dimensions.width;
@@ -135,9 +141,12 @@ export const downloadPng = async (
 ): Promise<void> => {
   const blob = await renderPng(doc, size, options);
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+  } finally {
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
 };
