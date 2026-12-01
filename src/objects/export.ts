@@ -97,18 +97,20 @@ export const renderPng = async (doc: DocumentState, size: number, options: Expor
   const svg = buildSvgDocument(doc, options,dimensions);
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   let canvas:HTMLCanvasElement|undefined;
+  let image:HTMLImageElement|undefined;
   try {
-    const image = new Image();
-    image.decoding = "async";
+    const rasterImage = new Image();
+    image = rasterImage;
+    rasterImage.decoding = "async";
     await new Promise<void>((resolve, reject) => {
       const finish=(error?:Error)=>{
-        clearTimeout(timeout);image.onload=null;image.onerror=null;
+        clearTimeout(timeout);rasterImage.onload=null;rasterImage.onerror=null;
         if(error)reject(error);else resolve();
       };
       const timeout=setTimeout(()=>finish(new Error("SVG rasterisation timed out")),30000);
-      image.onload = () => finish();
-      image.onerror = () => finish(new Error("Failed to rasterise SVG"));
-      try { image.src = url; }
+      rasterImage.onload = () => finish();
+      rasterImage.onerror = () => finish(new Error("Failed to rasterise SVG"));
+      try { rasterImage.src = url; }
       catch (error) {
         finish(error instanceof Error ? error : new Error("Failed to load SVG image"));
       }
@@ -118,7 +120,7 @@ export const renderPng = async (doc: DocumentState, size: number, options: Expor
     canvas.height = dimensions.height;
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D context unavailable");
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(rasterImage, 0, 0, canvas.width, canvas.height);
     const raster=canvas;
     return await new Promise<Blob>((resolve, reject) => {
       const timeout=setTimeout(()=>reject(new Error("PNG encoding timed out")),30000);
@@ -128,6 +130,13 @@ export const renderPng = async (doc: DocumentState, size: number, options: Expor
       },"image/png");}catch(error){clearTimeout(timeout);reject(error);}
     });
   } finally {
+    if(image){
+      image.onload=null;
+      image.onerror=null;
+      // Drop the decoded SVG bitmap immediately; large exports can otherwise
+      // retain a second full-size pixel buffer until the image is collected.
+      try { image.src=""; } catch { /* cleanup must not mask the export result */ }
+    }
     if(canvas){canvas.width=0;canvas.height=0;}
     URL.revokeObjectURL(url);
   }
