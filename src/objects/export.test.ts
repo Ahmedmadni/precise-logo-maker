@@ -40,3 +40,39 @@ describe("export artwork and viewport validation",()=>{
     }
   });
 });
+
+describe("SVG text and metadata fidelity",()=>{
+  it("exports the entire Arabic title without truncation or broken supplementary characters",()=>{
+    const text="سَلَامٌ ".repeat(60)+"𞸀 خاتمة";
+    const item={id:"long",kind:"text" as const,x:100,y:100,size:50,rotation:0,color:"#123456",text};
+    const svg=buildSvgDocument({...doc,lettering:[item]},{background:false});
+    expect(text.length).toBeGreaterThan(300);
+    expect(svg).toContain(text);
+    expect(svg).toContain("𞸀 خاتمة</text>");
+  });
+  it("replaces invalid XML characters without removing valid Arabic marks or emoji",()=>{
+    const item={id:"t",kind:"text" as const,x:0,y:0,size:40,rotation:0,color:"#000",text:"خَطّ\u0000\u000B\uD800 & <نص> 🖋️"};
+    const svg=buildSvgDocument({...doc,lettering:[item]});
+    expect(svg).toContain("خَطّ��� &amp; &lt;نص&gt; 🖋️");
+    expect(svg).not.toContain("\u0000");
+    expect(svg).not.toContain("\u000B");
+    expect(svg).not.toContain("\uD800");
+  });
+  it("escapes metadata while preserving opacity, compound path fill and a transparent background",()=>{
+    const object:DocumentState["objects"][number]={
+      id:"id\u0000",name:"نص & \"اسم\"\u000B",type:"path",
+      geometry:{kind:"path",points:[{x:0,y:0},{x:30,y:0},{x:30,y:30}],closed:true,holes:[[{x:4,y:4},{x:8,y:4},{x:8,y:8}]]},
+      transform:{x:0,y:0,rotation:0,scaleX:1,scaleY:1},
+      style:{stroke:"#123456",strokeWidth:2,fill:"#abcdef",fillOpacity:.4,opacity:.7},
+      layerId:"layer",visible:true,locked:false,
+    };
+    const svg=buildSvgDocument({...doc,objects:[object]},{background:false});
+    expect(svg).toContain('id="id�"');
+    expect(svg).toContain('data-name="نص &amp; &quot;اسم&quot;�"');
+    expect(svg).toContain('fill-rule="evenodd"');
+    expect(svg).toContain('fill="#abcdef"');
+    expect(svg).toContain('fill-opacity="0.4"');
+    expect(svg).toContain('opacity="0.7"');
+    expect(svg).not.toContain("<rect");
+  });
+});
