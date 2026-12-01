@@ -3,13 +3,29 @@ import type { LetteringItem } from "../../calligraphy/model";
 import { HARAKAT, ORNAMENTS, fontFamily, letteringTransform, safePath } from "../../calligraphy/model";
 import { buildRibbonPath } from "../../calligraphy/ribbonJoin";
 
-export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, offset, overridePath, allItems }: {
+interface LetteringGlyphProps {
   item: LetteringItem;
   selected: boolean;
   offset?: { x: number; y: number } | null;
   overridePath?: string | null;
   allItems?: LetteringItem[];
-}) {
+}
+
+/** Only a bridge’s two outline endpoints affect its rendered geometry.
+ * Store updates replace changed items, so reference equality also covers
+ * live node previews, transformations and join-anchor edits. */
+export function sameLetteringGlyphProps(prev: LetteringGlyphProps, next: LetteringGlyphProps): boolean {
+  if (prev.item !== next.item || prev.selected !== next.selected ||
+      prev.offset !== next.offset || prev.overridePath !== next.overridePath) return false;
+  const ribbon = next.item.kind === "bridge" ? next.item.ribbon : undefined;
+  if (!ribbon || prev.allItems === next.allItems) return true;
+  const find = (items: LetteringItem[] | undefined, id: string) =>
+    items?.find(item => item.id === id && item.kind === "outline");
+  return find(prev.allItems, ribbon.sourceGlyphId) === find(next.allItems, ribbon.sourceGlyphId) &&
+    find(prev.allItems, ribbon.targetGlyphId) === find(next.allItems, ribbon.targetGlyphId);
+}
+
+export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, offset, overridePath, allItems }: LetteringGlyphProps) {
   if (item.hidden) return null;
   const size = Number.isFinite(item.size)?Math.max(1, Math.min(1000, item.size)):48;
   const itemToDraw = offset ? { ...item, x: item.x + offset.x, y: item.y + offset.y } : item;
@@ -60,4 +76,4 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
       ) : null}
     </g>
   );
-});
+}, sameLetteringGlyphProps);
