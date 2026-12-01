@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {autosavePayload,loadLargeAutosave,preferLargeSnapshot,readLocalSnapshot,saveAutosave,saveLargeAutosave} from "../objects/project";
+import {autosavePayload,loadLargeAutosave,preferLargeSnapshot,nextAutosaveTimestamp,readLocalSnapshot,saveAutosave,saveLargeAutosave} from "../objects/project";
 import {useStudio,type StudioState,type DocumentState} from "../store/studioStore";
 
 const DEBOUNCE_MS=800;
@@ -14,6 +14,7 @@ export function useAutosave():void{
     const status=(value:StudioState["autosaveStatus"])=>{if(!cancelled)useStudio.setState({autosaveStatus:value});};
     status("checking");
     const local=readLocalSnapshot();
+    let lastStamp=local?.savedAt;
     if(local)useStudio.getState().restoreAutosave(local.document,"Restored autosave");
     const initial=useStudio.getState().doc;
     let lastPersisted:DocumentState|null=local?.partial?null:initial;
@@ -25,7 +26,8 @@ export function useAutosave():void{
       if(current===lastPersisted){dirty=false;return;}
       const attempt=++revision;
       let payload:string;
-      const stamp=new Date().toISOString();
+      const stamp=nextAutosaveTimestamp(lastStamp);
+      lastStamp=stamp;
       try{payload=autosavePayload(current,stamp);}
       catch{lastPersisted=null;status("failed");return;}
       dirty=false;
@@ -47,6 +49,10 @@ export function useAutosave():void{
       timer=setTimeout(persist,DEBOUNCE_MS);
     });
     void loadLargeAutosave().catch(()=>null).then(large=>{
+      if (large && Number.isFinite(Date.parse(large.savedAt)) &&
+          (!lastStamp || !Number.isFinite(Date.parse(lastStamp)) || Date.parse(large.savedAt)>Date.parse(lastStamp))) {
+        lastStamp=large.savedAt;
+      }
       if(cancelled||edited||dirty||useStudio.getState().doc!==initial)return;
       if(large&&preferLargeSnapshot(local,large)){
         applyingRestore=true;

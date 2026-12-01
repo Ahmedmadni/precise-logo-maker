@@ -184,6 +184,15 @@ export interface SavedSnapshot {
   savedAt: string;
   partial?: boolean;
 }
+/** Keep successive saves ordered even when the wall clock moves backwards
+ * or multiple saves happen within a single millisecond. */
+export function nextAutosaveTimestamp(previous: string | undefined, now = Date.now()): string {
+  const last = previous ? Date.parse(previous) : NaN;
+  const maxDate = 8_640_000_000_000_000;
+  const next = Number.isFinite(last) && last < maxDate ? Math.max(now, last + 1) : now;
+  return new Date(next).toISOString();
+}
+
 /** Prefer complete snapshots over reduced snapshots with identical timestamps. */
 export function preferLargeSnapshot(local:SavedSnapshot|null,large:SavedSnapshot|null):boolean{
   if(!large)return false;
