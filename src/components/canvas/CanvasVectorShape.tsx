@@ -20,7 +20,7 @@ export const CanvasVectorShape = memo(function CanvasVectorShape({
     <path
       transform={offsetX !== undefined && offsetY !== undefined ? `translate(${offsetX} ${offsetY})` : undefined}
       d={d}
-      fillRule={o.geometry.kind==="path"&&o.geometry.holes?.length?"evenodd":"nonzero"}
+      fillRule={geometry.kind === "path" && geometry.closed && geometry.holes?.some(ring => ring.length >= 3) ? "evenodd" : "nonzero"}
       fill={o.guide ? "none" : o.style.fill}
       fillOpacity={o.style.fillOpacity ?? 1}
       opacity={o.guide ? 0.6 : (o.style.opacity ?? 1)}
