@@ -27,12 +27,16 @@ function setup(mode:Mode="success",clickFails=false){
     decoding="";
     onload:(()=>void)|null=null;
     onerror:(()=>void)|null=null;
+    srcValue="";
     constructor(){image=this;}
-    set src(_url:string){
+    set src(url:string){
+      this.srcValue=url;
+      if(!url)return;
       if(mode==="src-throw")throw new Error("src failed");
       if(mode==="decode-timeout")return;
       if(mode==="decode-error")this.onerror?.();else this.onload?.();
     }
+    get src(){return this.srcValue;}
   }
   vi.stubGlobal("Image",FakeImage);
   return {canvas,png,drawImage,createObjectURL,revokeObjectURL,click,getImage:()=>image};
@@ -46,6 +50,7 @@ describe("PNG export resource lifetime",()=>{
     expect(m.drawImage).toHaveBeenCalledWith(expect.anything(),0,0,4096,2048);
     expect(m.canvas.width).toBe(0);
     expect(m.canvas.height).toBe(0);
+    expect(m.getImage()?.src).toBe("");
     expect(m.revokeObjectURL).toHaveBeenCalledWith("blob:test");
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -56,6 +61,7 @@ describe("PNG export resource lifetime",()=>{
     expect(m.canvas.height).toBe(0);
     expect(m.getImage()?.onload).toBeNull();
     expect(m.getImage()?.onerror).toBeNull();
+    expect(m.getImage()?.src).toBe("");
     expect(m.revokeObjectURL).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -66,6 +72,7 @@ describe("PNG export resource lifetime",()=>{
     await result;
     expect(m.canvas.width).toBe(0);
     expect(m.canvas.height).toBe(0);
+    expect(m.getImage()?.src).toBe("");
     expect(m.revokeObjectURL).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
