@@ -112,6 +112,19 @@ describe("Android document bridge", () => {
     expect(bridge.renderPng).toHaveBeenCalledWith(doc(), 2048, { background: false });
   });
 
+  it("rejects file encoding when the browser FileReader aborts", async () => {
+    class AbortedReader {
+      error: Error | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      readAsDataURL() { this.onabort?.(); }
+    }
+    vi.stubGlobal("FileReader", AbortedReader);
+    await expect(exportAndroidSvg(doc(), "brand.svg", { background: true })).rejects.toThrow("File encoding aborted");
+    expect(bridge.saveFile).not.toHaveBeenCalled();
+  });
+
   it("rejects oversized raster output before base64 encoding or opening the picker", async () => {
     bridge.renderPng.mockResolvedValue({ size: 32 * 1024 * 1024 + 1 } as Blob);
     await expect(exportAndroidPng(doc(), 4096, "large.png", { background: true })).rejects.toThrow("32 MiB");
