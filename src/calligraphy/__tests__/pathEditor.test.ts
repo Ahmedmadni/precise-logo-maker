@@ -20,6 +20,32 @@ describe("outline node editor", () => {
     expect(outlineNodes("m10 10 h20 v10 l-5 5 z").map((n) => [n.x, n.y]))
       .toEqual([[10, 10], [30, 10], [30, 20], [25, 25]]);
   });
+  it("materializes an independent anchor for a drawing command following closepath", () => {
+    const d = "M10 20 C15 30 20 30 10 20 Z c5 0 8 4 0 0 z";
+    const parsed = parseOutline(d);
+    expect(parsed?.map(s => s.cmd)).toEqual(["M", "C", "Z", "M", "C", "Z"]);
+    const before = outlineNodes(d);
+    expect(before[4]).toMatchObject({ x: 10, y: 20, role: "anchor" });
+    const after = outlineNodes(moveOutlineNodeWithHandles(d, 4, 12, 23)!);
+    expect(after.slice(0, 4)).toEqual(before.slice(0, 4));
+    expect(after[4]).toMatchObject({ x: 12, y: 23 });
+    expect(after[5]).toMatchObject({ x: 17, y: 23 });
+    expect(after[6]).toMatchObject({ x: 20, y: 27 });
+    expect(after[7]).toMatchObject({ x: 12, y: 23 });
+  });
+
+  it("links cubic controls within an implicit closed subpath only", () => {
+    const d = "M10 20 C15 30 20 30 10 20 Z c5 0 8 4 0 0 z";
+    const before = outlineNodes(d);
+    const result = moveLinkedCubicControl(d, 5, 16, 22, "symmetric");
+    expect(result).not.toBeNull();
+    const after = outlineNodes(result!);
+    expect(after.slice(0, 4)).toEqual(before.slice(0, 4));
+    expect(after[5]).toMatchObject({ x: 16, y: 22 });
+    expect(after[6]).toMatchObject({ x: 4, y: 18 });
+    expect(after[7]).toEqual(before[7]);
+  });
+
   it("blocks unsupported arcs and invalid path input", () => {
     expect(parseOutline("M0 0 A10 10 0 0 0 50 50")).toBeNull();
     expect(editOutlineNode("M0 0", 5, 1, 1)).toBeNull();
