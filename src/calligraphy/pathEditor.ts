@@ -43,6 +43,15 @@ export function parseOutline(d: string): Segment[] | null {
       current = "M";
       continue;
     }
+    // SVG starts a new subpath at the closed contour's initial point when
+    // a drawing command follows Z without an explicit moveto. Materialize
+    // that anchor so editing or smoothing cannot reach the preceding contour.
+    if (prev?.cmd === "Z" && type !== "M") {
+      const move: Segment = { cmd: "M", values: [x, y] };
+      result.push(move);
+      prev = move;
+      sx = x; sy = y;
+    }
     const size = PARAMS[type]!;
     if (pos + size > ts.length) return null;
     const raw = ts.slice(pos, pos + size).map(Number);
