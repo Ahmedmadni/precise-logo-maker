@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Buffer } from "node:buffer";
 import type { DocumentState } from "../store/studioStore";
-import { openAndroidProject, saveAndroidProject } from "./nativeDocuments";
+import { exportAndroidPng, exportAndroidSvg, openAndroidProject, openAndroidReferenceImage, saveAndroidProject } from "./nativeDocuments";
 
 const bridge = vi.hoisted(() => ({
   saveFile: vi.fn(),
   openProject: vi.fn(),
   openReferenceImage: vi.fn(),
+  buildSvgDocument: vi.fn(),
+  renderPng: vi.fn(),
   isNativePlatform: vi.fn(() => true),
   getPlatform: vi.fn(() => "android"),
 }));
@@ -17,7 +19,7 @@ vi.mock("@capacitor/core", () => ({
 }));
 
 // The native bridge tests do not render PNG or SVG in Node.
-vi.mock("../objects/export", () => ({ buildSvgDocument: vi.fn(), renderPng: vi.fn() }));
+vi.mock("../objects/export", () => ({ buildSvgDocument: bridge.buildSvgDocument, renderPng: bridge.renderPng }));
 
 class NodeFileReader {
   result: string | null = null;
@@ -51,6 +53,8 @@ describe("Android document bridge", () => {
     vi.resetAllMocks();
     bridge.isNativePlatform.mockReturnValue(true);
     bridge.getPlatform.mockReturnValue("android");
+    bridge.buildSvgDocument.mockReturnValue("<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    bridge.renderPng.mockResolvedValue(new Blob(["png"], { type: "image/png" }));
     vi.stubGlobal("FileReader", NodeFileReader);
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -86,6 +90,50 @@ describe("Android document bridge", () => {
     const oversized = { ...doc(), customThuluthFont: "ع".repeat(12 * 1024 * 1024) };
     await expect(saveAndroidProject(oversized)).rejects.toThrow("24 MiB reopen limit");
     expect(bridge.saveFile).not.toHaveBeenCalled();
+  });
+
+
+  it("exports SVG through the Android picker with the requested name and MIME type", async () => {
+    bridge.saveFile.mockResolvedValue({ saved: true });
+    expect(await exportAndroidSvg(doc(), "brand-mark.svg", { background: false })).toBe(true);
+    const payload = bridge.saveFile.mock.calls[0]?.[0];
+    expect(payload?.filename).toBe("brand-mark.svg");
+    expect(payload?.mimeType).toBe("image/svg+xml");
+    expect(Buffer.from(payload?.base64 ?? "", "base64").toString("utf8")).toContain("<svg");
+    expect(bridge.buildSvgDocument).toHaveBeenCalledWith(doc(), { background: false });
+  });
+
+  it("exports PNG using the shared rasterizer and reports picker cancellation", async () => {
+    bridge.saveFile.mockResolvedValue({ cancelled: true });
+    expect(await exportAndroidPng(doc(), 2048, "brand.png", { background: false })).toBe(false);
+    const payload = bridge.saveFile.mock.calls[0]?.[0];
+    expect(payload?.filename).toBe("brand.png");
+    expect(payload?.mimeType).toBe("image/png");
+    expect(bridge.renderPng).toHaveBeenCalledWith(doc(), 2048, { background: false });
+  });
+
+  it("rejects oversized raster output before base64 encoding or opening the picker", async () => {
+    bridge.renderPng.mockResolvedValue({ size: 32 * 1024 * 1024 + 1 } as Blob);
+    await expect(exportAndroidPng(doc(), 4096, "large.png", { background: true })).rejects.toThrow("32 MiB");
+    expect(bridge.saveFile).not.toHaveBeenCalled();
+  });
+
+  it("decodes supported Android reference images and rejects unsupported MIME types", async () => {
+    bridge.openReferenceImage.mockResolvedValueOnce({
+      mimeType: "image/png",
+      base64: Buffer.from([137, 80, 78, 71]).toString("base64"),
+    });
+    const file = await openAndroidReferenceImage();
+    expect(file).toBeInstanceOf(File);
+    expect(file?.type).toBe("image/png");
+    expect(file?.name).toBe("reference.png");
+    bridge.openReferenceImage.mockResolvedValueOnce({ mimeType: "image/gif", base64: "R0lGODlh" });
+    await expect(openAndroidReferenceImage()).rejects.toThrow("Unsupported reference image type");
+  });
+
+  it("returns null when the user cancels the Android reference image picker", async () => {
+    bridge.openReferenceImage.mockResolvedValue({ cancelled: true });
+    expect(await openAndroidReferenceImage()).toBeNull();
   });
 
   it("does not invoke native document methods in a web preview", async () => {
