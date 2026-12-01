@@ -93,16 +93,19 @@ export const readProjectFile = async (file: File): Promise<DocumentState | null>
 
 export type AutosaveQuality="full"|"drawing-only"|"failed";
 export const autosavePayload=(doc:DocumentState,savedAt=new Date().toISOString(),partial=false):string=>JSON.stringify({format:PROJECT_FORMAT,version:PROJECT_VERSION,savedAt,document:doc,partial});
-export const saveAutosave = (doc: DocumentState, payload=autosavePayload(doc), savedAt?:string): AutosaveQuality => {
+export const saveAutosave = (doc: DocumentState, payload?:string, savedAt=new Date().toISOString()): AutosaveQuality => {
   try {
-    window.localStorage.setItem(AUTOSAVE_KEY, payload);
+    window.localStorage.setItem(AUTOSAVE_KEY, payload ?? autosavePayload(doc,savedAt));
     return "full";
   } catch {
     // A large reference picture can blow the storage quota. The drawing matters
     // more than the tracing aid, so retry without it before giving up.
+    // If no reference exists, a successful retry is still a complete save.
     try {
-      window.localStorage.setItem(AUTOSAVE_KEY, autosavePayload({ ...doc, reference: null },savedAt,true));
-      return "drawing-only";
+      const partial=doc.reference!=null;
+      const reduced=partial?{...doc,reference:null}:doc;
+      window.localStorage.setItem(AUTOSAVE_KEY, autosavePayload(reduced,savedAt,partial));
+      return partial?"drawing-only":"full";
     } catch {
       return "failed";
     }
