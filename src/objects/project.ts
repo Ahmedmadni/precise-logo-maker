@@ -109,6 +109,13 @@ export const parseProject = (raw: string): DocumentState | null => {
     }
     for(const object of doc.objects){
       if(!object||typeof object.id!=="string"||typeof object.name!=="string"||!object.style||typeof object.style.stroke!=="string"||typeof object.style.fill!=="string"||!Number.isFinite(object.style.strokeWidth)||!object.geometry)return null;
+      // Older documents may omit unused transform metadata, but a supplied
+      // transform must not carry nonnumeric coordinates into the editor.
+      if (object.transform !== undefined) {
+        const transform = object.transform;
+        if (!transform || typeof transform !== "object" ||
+            ![transform.x, transform.y, transform.rotation, transform.scaleX, transform.scaleY].every(Number.isFinite)) return null;
+      }
       const g=object.geometry;
       switch(g.kind){
         case "line":if(!validPoint(g.a)||!validPoint(g.b))return null;break;
