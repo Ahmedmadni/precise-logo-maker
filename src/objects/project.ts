@@ -44,6 +44,18 @@ export const parseProject = (raw: string): DocumentState | null => {
       )
     )) return null;
     const validPoint=(p:unknown):boolean=>!!p&&typeof p==="object"&&"x" in p&&"y" in p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+    // Imported construction grids are rendered immediately. A zero or
+    // underflowed square-grid step makes the geometry loop non-terminating.
+    // Bound the number of generated lattice points before accepting a file.
+    for (const grid of doc.grids) {
+      if (!grid || typeof grid !== "object" || !validPoint(grid.origin)) return null;
+      if (grid.kind === "square") {
+        if (![grid.spacing, grid.subdivisions, grid.extent].every(n => Number.isFinite(n) && n > 0)) return null;
+        const step = grid.spacing / Math.max(1, Math.round(grid.subdivisions));
+        const steps = Math.floor(grid.extent / 2 / step);
+        if (!Number.isFinite(step) || step <= 0 || !Number.isFinite(steps) || steps > 250) return null;
+      }
+    }
     for(const object of doc.objects){
       if(!object||typeof object.id!=="string"||typeof object.name!=="string"||!object.style||typeof object.style.stroke!=="string"||typeof object.style.fill!=="string"||!Number.isFinite(object.style.strokeWidth)||!object.geometry)return null;
       const g=object.geometry;
