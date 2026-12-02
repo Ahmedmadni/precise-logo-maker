@@ -44,6 +44,21 @@ describe("project import integrity",()=>{
     expect(parseProject(raw({artboard:{width:0,height:100}}))).toBeNull();
     expect(parseProject(raw({artboard:{width:"100",height:100}}))).toBeNull();
   });
+  it("rejects invalid or excessive square-grid geometry before restoring a project",()=>{
+    const grid={kind:"square",origin:{x:0,y:0},spacing:20,subdivisions:2,extent:100};
+    expect(parseProject(raw({grids:[grid]}))?.grids).toEqual([grid]);
+    for(const invalid of [
+      null,
+      {...grid,origin:null},
+      {...grid,spacing:0},
+      {...grid,spacing:-1},
+      {...grid,spacing:Number.MIN_VALUE},
+      {...grid,subdivisions:0},
+      {...grid,extent:1e12},
+    ]) {
+      expect(parseProject(raw({grids:[invalid]}))).toBeNull();
+    }
+  });
   it("rejects malformed objects and cubic controls",()=>{
     const base={id:"o",name:"Path",style:{stroke:"#000",fill:"none",strokeWidth:1}};
     expect(parseProject(raw({objects:[null]}))).toBeNull();
