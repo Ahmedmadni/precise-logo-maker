@@ -1,10 +1,18 @@
 import { arcSweep, pointOnCircle } from "../core/geometry/math";
 import type { Geometry } from "../core/geometry/types";
 
-const f = (n: number): string => (Math.abs(n) < 1e-9 ? "0" : n.toFixed(4));
+const previewCoordinate = (n: number): string => (Math.abs(n) < 1e-9 ? "0" : n.toFixed(4));
+// Keep the existing compact formatting whenever it round-trips exactly.
+// Otherwise serialize the shortest decimal that preserves the original number.
+const exportCoordinate = (n: number): string => {
+  if (n === 0) return "0";
+  const compact = n.toFixed(4);
+  return Number(compact) === n ? compact : String(n);
+};
 
 /** Serialize any primitive to an SVG path `d` string in world coordinates. */
-export const geometryToPathData = (g: Geometry): string => {
+export const geometryToPathData = (g: Geometry, fullPrecision = false): string => {
+  const f = fullPrecision ? exportCoordinate : previewCoordinate;
   switch (g.kind) {
     case "line":
       return `M ${f(g.a.x)} ${f(g.a.y)} L ${f(g.b.x)} ${f(g.b.y)}`;
@@ -35,7 +43,7 @@ export const geometryToPathData = (g: Geometry): string => {
     case "arc": {
       const sweep = arcSweep(g);
       if (sweep >= 359.999) {
-        return geometryToPathData({ kind: "circle", center: g.center, radius: g.radius });
+        return geometryToPathData({ kind: "circle", center: g.center, radius: g.radius }, fullPrecision);
       }
       const start = pointOnCircle(g.center, g.radius, g.startAngle);
       const end = pointOnCircle(g.center, g.radius, g.endAngle);
