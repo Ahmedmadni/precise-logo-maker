@@ -97,6 +97,27 @@ describe("project import integrity",()=>{
     expect(parseProject(raw({objects:[null]}))).toBeNull();
     expect(parseProject(raw({objects:[{...base,geometry:{kind:"path",closed:false,points:[{x:0,y:0},{x:1,y:1}],cubicSegments:[{control1:{x:0,y:1}}]}}]}))).toBeNull();
   });
+  it("preserves subpixel join anchors and legacy editable ribbons through project recovery",()=>{
+    const glyph={id:"a",kind:"outline",x:10.25,y:20.5,size:100,rotation:0,color:"#000",pathData:"M 0 0 L 100 100 Z",joinAnchors:{entry:{x:0.125,y:1.25},exit:{x:90.5,y:2.75}}};
+    const target={...glyph,id:"b",x:120};
+    const link={sourceGlyphId:"a",targetGlyphId:"b",sourceSide:"exit",targetSide:"entry",startWidth:12,endWidth:9,tension:0.34,curvature:0.1};
+    const bridge={id:"r",kind:"bridge",x:0,y:0,size:1000,rotation:0,color:"#000",ribbon:link};
+    const lettering=[glyph,target,bridge];
+    expect(parseProject(raw({lettering}))?.lettering).toEqual(lettering);
+    expect(parseProject(autosavePayload({...doc,lettering} as DocumentState,stamp))?.lettering).toEqual(lettering);
+  });
+  it("rejects malformed join anchors and invalid ribbon parameters",()=>{
+    const item={id:"a",kind:"outline",x:0,y:0,size:100,rotation:0,color:"#000"};
+    const link={sourceGlyphId:"a",targetGlyphId:"b",sourceSide:"exit",targetSide:"entry",startWidth:12,endWidth:9,tension:0.34,curvature:0};
+    for(const patch of [
+      {joinAnchors:null},{joinAnchors:[]},{joinAnchors:{entry:{x:"0",y:1}}},
+      {joinAnchors:{exit:{x:1}}},
+      {ribbon:null},{ribbon:{...link,sourceGlyphId:123}},
+      {ribbon:{...link,targetGlyphId:"a"}},{ribbon:{...link,startWidth:0}},
+      {ribbon:{...link,tension:2}},{ribbon:{...link,startAngle:90}},
+      {ribbon:{...link,sourceSide:"invalid"}},
+    ]) expect(parseProject(raw({lettering:[{...item,...patch}]}))).toBeNull();
+  });
   it("rejects malformed lettering and unsupported versions",()=>{
     expect(parseProject(raw({lettering:[{id:"g",kind:"outline",x:0,y:0,size:null,rotation:0,color:"#000"}]}))).toBeNull();
     expect(parseProject(JSON.stringify({format:"logo-grid-studio",version:-1,document:doc}))).toBeNull();
