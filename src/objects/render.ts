@@ -11,8 +11,7 @@ const exportCoordinate = (n: number): string => {
 };
 
 /** Serialize any primitive to an SVG path `d` string in world coordinates. */
-export const geometryToPathData = (g: Geometry, fullPrecision = false): string => {
-  const f = fullPrecision ? exportCoordinate : previewCoordinate;
+const serializeGeometry = (g: Geometry, f: (n: number) => string): string => {
   switch (g.kind) {
     case "line":
       return `M ${f(g.a.x)} ${f(g.a.y)} L ${f(g.b.x)} ${f(g.b.y)}`;
@@ -43,7 +42,7 @@ export const geometryToPathData = (g: Geometry, fullPrecision = false): string =
     case "arc": {
       const sweep = arcSweep(g);
       if (sweep >= 359.999) {
-        return geometryToPathData({ kind: "circle", center: g.center, radius: g.radius }, fullPrecision);
+        return serializeGeometry({ kind: "circle", center: g.center, radius: g.radius }, f);
       }
       const start = pointOnCircle(g.center, g.radius, g.startAngle);
       const end = pointOnCircle(g.center, g.radius, g.endAngle);
@@ -52,3 +51,9 @@ export const geometryToPathData = (g: Geometry, fullPrecision = false): string =
     }
   }
 };
+
+/** Preview remains a unary callback, including when used directly by Array.map. */
+export const geometryToPathData = (g: Geometry): string => serializeGeometry(g, previewCoordinate);
+
+/** Export preserves the stored coordinates instead of rounding for preview. */
+export const geometryToExportPathData = (g: Geometry): string => serializeGeometry(g, exportCoordinate);
