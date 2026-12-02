@@ -1,7 +1,8 @@
 import {describe,it,expect} from "vitest";
-import {autosavePayload,parseProject,preferLargeSnapshot,nextAutosaveTimestamp,type SavedSnapshot} from "./project";
+import {serializeProject,autosavePayload,parseProject,preferLargeSnapshot,nextAutosaveTimestamp,type SavedSnapshot} from "./project";
 import type {DocumentState} from "../store/studioStore";
 import {createGrid,type GridKind} from "../grids";
+import {buildSvgDocument} from "./export";
 const doc={artboard:{width:100,height:100},objects:[],grids:[],lettering:[],reference:null} as unknown as DocumentState;
 const stamp="2026-11-25T10:00:00.000Z";
 const snapshot=(savedAt=stamp,partial=false):SavedSnapshot=>({document:doc,savedAt,partial});
@@ -117,6 +118,43 @@ describe("project import integrity",()=>{
       {ribbon:{...link,tension:2}},{ribbon:{...link,startAngle:90}},
       {ribbon:{...link,sourceSide:"invalid"}},
     ]) expect(parseProject(raw({lettering:[{...item,...patch}]}))).toBeNull();
+  });
+  it("round-trips cubic contours, inner rings and transforms without changing SVG output",()=>{
+    const object:DocumentState["objects"][number]={
+      id:"curve",name:"مُنْحَنًى",type:"path",layerId:"layer",visible:true,locked:false,
+      geometry:{kind:"path",closed:true,
+        points:[{x:10.125,y:10.75},{x:80.625,y:20.125},{x:60.25,y:90.5}],
+        cubicSegments:[
+          {control1:{x:20.123456789,y:0.25},control2:{x:60.875,y:2.5}},
+          null,
+          {control1:{x:4.25,y:60.5},control2:{x:2.75,y:20.125}},
+        ],
+        holes:[[{x:20.5,y:25.5},{x:35.75,y:25.5},{x:30.25,y:40.5}]],
+      },
+      transform:{x:0.125,y:-0.25,rotation:12.5,scaleX:-1,scaleY:0.75},
+      style:{stroke:"#123456",strokeWidth:1.25,fill:"#abcdef",opacity:0.8},
+    };
+    const original:DocumentState={...doc,artboard:{width:100,height:100,unit:"px",background:"#ffffff"},objects:[object],
+      lettering:[{id:"text",kind:"text",x:50.125,y:45.25,size:18,rotation:2.5,color:"#123456",text:"خَطٌّ عَرَبِيٌّ"}]};
+    const before=buildSvgDocument(original,{background:false});
+    expect(before).toContain(" C ");
+    expect(before).toContain('fill-rule="evenodd"');
+    expect(before).toContain("خَطٌّ عَرَبِيٌّ");
+    for(const payload of [serializeProject(original),autosavePayload(original,stamp)]){
+      const restored=parseProject(payload);
+      expect(restored).toEqual(original);
+      if(!restored)throw new Error("Expected recovered document");
+      expect(buildSvgDocument(restored,{background:false})).toBe(before);
+    }
+  });
+  it("rejects malformed transform metadata and retains missing legacy metadata",()=>{
+    const object={id:"line",name:"Line",style:{stroke:"#000",fill:"none",strokeWidth:1},
+      geometry:{kind:"line",a:{x:0,y:0},b:{x:1,y:1}}};
+    const transform={x:0,y:0,rotation:0,scaleX:1,scaleY:1};
+    expect(parseProject(raw({objects:[object]}))).not.toBeNull();
+    for(const invalid of [null,{}, {...transform,x:"0"},{...transform,scaleY:null},{...transform,rotation:Infinity}]){
+      expect(parseProject(raw({objects:[{...object,transform:invalid}]}))).toBeNull();
+    }
   });
   it("rejects malformed lettering and unsupported versions",()=>{
     expect(parseProject(raw({lettering:[{id:"g",kind:"outline",x:0,y:0,size:null,rotation:0,color:"#000"}]}))).toBeNull();
