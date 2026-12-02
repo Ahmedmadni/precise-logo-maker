@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {autosavePayload,parseProject,preferLargeSnapshot,nextAutosaveTimestamp,type SavedSnapshot} from "./project";
 import type {DocumentState} from "../store/studioStore";
+import {createGrid,type GridKind} from "../grids";
 const doc={artboard:{width:100,height:100},objects:[],grids:[],lettering:[],reference:null} as unknown as DocumentState;
 const stamp="2026-11-25T10:00:00.000Z";
 const snapshot=(savedAt=stamp,partial=false):SavedSnapshot=>({document:doc,savedAt,partial});
@@ -58,6 +59,38 @@ describe("project import integrity",()=>{
     ]) {
       expect(parseProject(raw({grids:[invalid]}))).toBeNull();
     }
+  });
+  it("round-trips all eight built-in grid kinds in current and legacy projects",()=>{
+    const kinds: GridKind[]=["square","concentric","radial","isometric","triangular","hexagonal","golden","shape"];
+    const grids=kinds.map(kind=>createGrid(kind,{x:50,y:50},100));
+    expect(parseProject(raw({grids}))?.grids).toEqual(grids);
+    expect(parseProject(JSON.stringify({format:"logo-grid-studio",version:1,document:{...doc,grids}}))?.grids).toEqual(grids);
+  });
+  it("rejects unsafe grid counts, densities and dimensions across all grid kinds",()=>{
+    const grid=(kind:GridKind)=>createGrid(kind,{x:0,y:0},100);
+    const invalid=[
+      {...grid("concentric"),count:1e12},
+      {...grid("concentric"),radiusStep:0},
+      {...grid("radial"),rays:1e12},
+      {...grid("radial"),length:-1},
+      {...grid("isometric"),extent:1e12},
+      {...grid("isometric"),axisAngle:null},
+      {...grid("triangular"),spacing:0},
+      {...grid("triangular"),extent:1e12},
+      {...grid("hexagonal"),rings:1e12},
+      {...grid("hexagonal"),size:0},
+      {...grid("golden"),steps:1e12},
+      {...grid("golden"),width:0},
+      {...grid("shape"),count:1e12},
+      {...grid("shape"),shape:"polygon",sides:1e12},
+      {...grid("shape"),stepRatio:0},
+      {...grid("shape"),shape:"unknown"},
+      {...grid("square"),scale:0},
+      {...grid("square"),rotation:"90"},
+      {...grid("square"),kind:"unknown"},
+    ];
+    for(const item of invalid) expect(parseProject(raw({grids:[item]}))).toBeNull();
+    expect(parseProject(raw({grids:[{...grid("hexagonal"),rings:0}]}))).not.toBeNull();
   });
   it("rejects malformed objects and cubic controls",()=>{
     const base={id:"o",name:"Path",style:{stroke:"#000",fill:"none",strokeWidth:1}};

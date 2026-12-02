@@ -44,16 +44,50 @@ export const parseProject = (raw: string): DocumentState | null => {
       )
     )) return null;
     const validPoint=(p:unknown):boolean=>!!p&&typeof p==="object"&&"x" in p&&"y" in p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y);
-    // Imported construction grids are rendered immediately. A zero or
-    // underflowed square-grid step makes the geometry loop non-terminating.
-    // Bound the number of generated lattice points before accepting a file.
+    // Keep imported grid geometry finite and bounded before local recovery.
+    // Use the same lattice budget as the square-grid renderer protection.
+    const positive = (n: number): boolean => Number.isFinite(n) && n > 0;
+    const bounded = (n: number, min: number, max: number): boolean =>
+      Number.isFinite(n) && n >= min && n <= max;
     for (const grid of doc.grids) {
       if (!grid || typeof grid !== "object" || !validPoint(grid.origin)) return null;
-      if (grid.kind === "square") {
-        if (![grid.spacing, grid.subdivisions, grid.extent].every(n => Number.isFinite(n) && n > 0)) return null;
-        const step = grid.spacing / Math.max(1, Math.round(grid.subdivisions));
-        const steps = Math.floor(grid.extent / 2 / step);
-        if (!Number.isFinite(step) || step <= 0 || !Number.isFinite(steps) || steps > 250) return null;
+      if (grid.scale !== undefined && !positive(grid.scale)) return null;
+      if (grid.rotation !== undefined && !Number.isFinite(grid.rotation)) return null;
+      switch (grid.kind) {
+        case "square": {
+          if (![grid.spacing, grid.subdivisions, grid.extent].every(positive)) return null;
+          const step = grid.spacing / Math.max(1, Math.round(grid.subdivisions));
+          const steps = Math.floor(grid.extent / 2 / step);
+          if (!positive(step) || !bounded(steps, 0, 250)) return null;
+          break;
+        }
+        case "isometric":
+        case "triangular":
+          if (![grid.spacing, grid.extent].every(positive) ||
+              !bounded(Math.floor(grid.extent / 2 / Math.max(1, grid.spacing)), 0, 250)) return null;
+          if (grid.kind === "isometric" && !Number.isFinite(grid.axisAngle)) return null;
+          break;
+        case "concentric":
+          if (!bounded(grid.count, 1, 1000) || !positive(grid.radiusStep) ||
+              !Number.isFinite(grid.startRadius) || grid.startRadius < 0) return null;
+          break;
+        case "radial":
+          if (!bounded(grid.rays, 1, 1000) || !positive(grid.length) ||
+              !Number.isFinite(grid.angleOffset)) return null;
+          break;
+        case "hexagonal":
+          if (!bounded(grid.rings, 0, 100) || !positive(grid.size)) return null;
+          break;
+        case "golden":
+          if (!bounded(grid.steps, 1, 256) || ![grid.width, grid.height].every(positive)) return null;
+          break;
+        case "shape":
+          if (!["circle", "ellipse", "square", "rectangle", "diamond", "polygon"].includes(grid.shape) ||
+              ![grid.width, grid.height].every(positive) || !bounded(grid.count, 1, 256) ||
+              !bounded(grid.stepRatio, 0.05, 0.99) || !bounded(grid.sides, 3, 720)) return null;
+          break;
+        default:
+          return null;
       }
     }
     for(const object of doc.objects){
