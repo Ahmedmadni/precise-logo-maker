@@ -20,7 +20,7 @@ const objectToSvg = (o: VectorObject): string => {
     s.dash && Number.isFinite(s.dash) && s.dash > 0 ? ` stroke-dasharray="${s.dash} ${s.dash}"` : "",
   ].join("");
   return `  <path id="${xmlEscape(o.id)}" data-name="${xmlEscape(o.name)}" d="${geometryToPathData(
-    o.geometry,
+    o.geometry, true,
   )}"${o.geometry.kind==="path"&&o.geometry.holes?.length?' fill-rule="evenodd"':""} fill="${safePaint(s.fill)}" stroke="${safePaint(s.stroke)}" stroke-width="${Number.isFinite(s.strokeWidth) ? Math.max(0, s.strokeWidth) : 0}" stroke-linecap="${safeCap(s.cap)}" stroke-linejoin="${safeJoin(s.join)}"${extras} />`;
 };
 
