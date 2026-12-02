@@ -1,5 +1,6 @@
 import type { DocumentState } from "../store/studioStore";
 import { combineGlyphLibrary } from "../calligraphy/glyphLibrary";
+import { isValidRibbon } from "../calligraphy/ribbonJoin";
 
 export const PROJECT_FORMAT = "logo-grid-studio";
 export const PROJECT_VERSION = 2; // v1 projects remain readable
@@ -44,6 +45,22 @@ export const parseProject = (raw: string): DocumentState | null => {
       )
     )) return null;
     const validPoint=(p:unknown):boolean=>!!p&&typeof p==="object"&&"x" in p&&"y" in p&&typeof p.x==="number"&&typeof p.y==="number"&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+    // Preserve editable calligraphic joins while rejecting malformed anchors
+    // and ribbon parameters before they reach the geometry engine.
+    for (const item of doc.lettering ?? []) {
+      if (item.joinAnchors !== undefined) {
+        const anchors = item.joinAnchors;
+        if (!anchors || typeof anchors !== "object" || Array.isArray(anchors) ||
+            (anchors.entry !== undefined && !validPoint(anchors.entry)) ||
+            (anchors.exit !== undefined && !validPoint(anchors.exit))) return null;
+      }
+      if (item.ribbon !== undefined) {
+        const link = item.ribbon;
+        if (!link || typeof link !== "object" ||
+            typeof link.sourceGlyphId !== "string" || typeof link.targetGlyphId !== "string" ||
+            !isValidRibbon(link)) return null;
+      }
+    }
     // Keep imported grid geometry finite and bounded before local recovery.
     // Use the same lattice budget as the square-grid renderer protection.
     const positive = (n: number): boolean => Number.isFinite(n) && n > 0;
