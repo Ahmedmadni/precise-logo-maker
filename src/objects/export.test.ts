@@ -1,6 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {pngDimensions,buildSvgDocument,hasExportLiveText,hasExportArtwork} from "./export";
 import type {DocumentState} from "../store/studioStore";
+import {geometryToPathData,geometryToExportPathData} from "./render";
 const doc={artboard:{width:800,height:400,unit:"px",background:"#fff"},objects:[],grids:[],lettering:[]} as DocumentState;
 describe("export safety",()=>{
   it("preserves aspect ratio and guards raster allocation",()=>{
@@ -74,5 +75,32 @@ describe("SVG text and metadata fidelity",()=>{
     expect(svg).toContain('fill-opacity="0.4"');
     expect(svg).toContain('opacity="0.7"');
     expect(svg).not.toContain("<rect");
+  });
+});
+
+describe("SVG coordinate precision",()=>{
+  it("preserves distinct subpixel endpoints and cubic control coordinates",()=>{
+    const object:DocumentState["objects"][number]={
+      id:"precision",name:"Curve",type:"path",layerId:"layer",visible:true,locked:false,
+      geometry:{kind:"path",closed:false,points:[{x:0.000001,y:0},{x:10.000001,y:20.000002}],
+        cubicSegments:[{control1:{x:0.123456789,y:-0.00000001},control2:{x:9.987654321,y:20.000001}}]},
+      transform:{x:0,y:0,rotation:0,scaleX:1,scaleY:1},
+      style:{stroke:"#000",strokeWidth:1,fill:"none"},
+    };
+    const svg=buildSvgDocument({...doc,objects:[object]},{background:false});
+    expect(svg).toContain('d="M 0.000001 0 C 0.123456789 -1e-8 9.987654321 20.000001 10.000001 20.000002"');
+    const preview=geometryToPathData(object.geometry);
+    expect(preview).toContain("M 0.0000 0");
+    expect([object.geometry,object.geometry].map(geometryToPathData)).toEqual([preview,preview]);
+  });
+  it("preserves small circles, full-circle arcs and compound inner rings",()=>{
+    const radius=0.0000123456789;
+    const circle={kind:"circle" as const,center:{x:0,y:0},radius};
+    const arc={kind:"arc" as const,center:circle.center,radius,startAngle:0,endAngle:360};
+    const path={kind:"path" as const,closed:true,points:[{x:0,y:0},{x:1,y:0},{x:1,y:1}],
+      holes:[[{x:0.123456789,y:0.1},{x:0.2,y:0.1},{x:0.2,y:0.2}]]};
+    expect(geometryToExportPathData(circle)).toContain("A 0.0000123456789 0.0000123456789");
+    expect(geometryToExportPathData(arc)).toBe(geometryToExportPathData(circle));
+    expect(geometryToExportPathData(path)).toContain("M 0.123456789 0.1000");
   });
 });
