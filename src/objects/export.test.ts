@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {pngDimensions,buildSvgDocument,hasExportLiveText,hasExportArtwork} from "./export";
 import type {DocumentState} from "../store/studioStore";
-import {geometryToPathData} from "./render";
+import {geometryToPathData,geometryToExportPathData} from "./render";
 const doc={artboard:{width:800,height:400,unit:"px",background:"#fff"},objects:[],grids:[],lettering:[]} as DocumentState;
 describe("export safety",()=>{
   it("preserves aspect ratio and guards raster allocation",()=>{
@@ -89,7 +89,9 @@ describe("SVG coordinate precision",()=>{
     };
     const svg=buildSvgDocument({...doc,objects:[object]},{background:false});
     expect(svg).toContain('d="M 0.000001 0 C 0.123456789 -1e-8 9.987654321 20.000001 10.000001 20.000002"');
-    expect(geometryToPathData(object.geometry)).toContain("M 0.0000 0");
+    const preview=geometryToPathData(object.geometry);
+    expect(preview).toContain("M 0.0000 0");
+    expect([object.geometry,object.geometry].map(geometryToPathData)).toEqual([preview,preview]);
   });
   it("preserves small circles, full-circle arcs and compound inner rings",()=>{
     const radius=0.0000123456789;
@@ -97,8 +99,8 @@ describe("SVG coordinate precision",()=>{
     const arc={kind:"arc" as const,center:circle.center,radius,startAngle:0,endAngle:360};
     const path={kind:"path" as const,closed:true,points:[{x:0,y:0},{x:1,y:0},{x:1,y:1}],
       holes:[[{x:0.123456789,y:0.1},{x:0.2,y:0.1},{x:0.2,y:0.2}]]};
-    expect(geometryToPathData(circle,true)).toContain("A 0.0000123456789 0.0000123456789");
-    expect(geometryToPathData(arc,true)).toBe(geometryToPathData(circle,true));
-    expect(geometryToPathData(path,true)).toContain("M 0.123456789 0.1000");
+    expect(geometryToExportPathData(circle)).toContain("A 0.0000123456789 0.0000123456789");
+    expect(geometryToExportPathData(arc)).toBe(geometryToExportPathData(circle));
+    expect(geometryToExportPathData(path)).toContain("M 0.123456789 0.1000");
   });
 });
