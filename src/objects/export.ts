@@ -1,5 +1,5 @@
 import type { Artboard, DocumentState } from "../store/studioStore";
-import { geometryToPathData } from "./render";
+import { geometryToExportPathData } from "./render";
 import type { VectorObject } from "../core/geometry/types";
 import { letteringSvg, xmlEscape } from "../calligraphy/model";
 
@@ -19,8 +19,8 @@ const objectToSvg = (o: VectorObject): string => {
     opacity01(s.opacity) !== 1 ? ` opacity="${opacity01(s.opacity)}"` : "",
     s.dash && Number.isFinite(s.dash) && s.dash > 0 ? ` stroke-dasharray="${s.dash} ${s.dash}"` : "",
   ].join("");
-  return `  <path id="${xmlEscape(o.id)}" data-name="${xmlEscape(o.name)}" d="${geometryToPathData(
-    o.geometry, true,
+  return `  <path id="${xmlEscape(o.id)}" data-name="${xmlEscape(o.name)}" d="${geometryToExportPathData(
+    o.geometry,
   )}"${o.geometry.kind==="path"&&o.geometry.holes?.length?' fill-rule="evenodd"':""} fill="${safePaint(s.fill)}" stroke="${safePaint(s.stroke)}" stroke-width="${Number.isFinite(s.strokeWidth) ? Math.max(0, s.strokeWidth) : 0}" stroke-linecap="${safeCap(s.cap)}" stroke-linejoin="${safeJoin(s.join)}"${extras} />`;
 };
 
