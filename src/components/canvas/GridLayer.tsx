@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { buildGridGeometry, type Grid } from "../../grids";
-import { geometryToPathData } from "../../objects/render";
+import { geometryToGridPathData } from "../../objects/render";
 
 interface GridLayerProps {
   grid: Grid;
@@ -18,7 +18,7 @@ export const GridLayer = memo(function GridLayer({ grid }: GridLayerProps) {
     <g opacity={grid.opacity} data-grid-id={grid.id}>
       {built.minor.length > 0 && (
         <path
-          d={built.minor.map(geometryToPathData).join(" ")}
+          d={built.minor.map(geometryToGridPathData).join(" ")}
           fill="none"
           stroke={grid.color}
           strokeWidth={grid.strokeWidth * 0.6}
@@ -27,7 +27,7 @@ export const GridLayer = memo(function GridLayer({ grid }: GridLayerProps) {
         />
       )}
       <path
-        d={built.major.map(geometryToPathData).join(" ")}
+        d={built.major.map(geometryToGridPathData).join(" ")}
         fill="none"
         stroke={grid.color}
         strokeWidth={grid.strokeWidth}
