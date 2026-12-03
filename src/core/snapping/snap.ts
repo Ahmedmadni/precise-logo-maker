@@ -9,6 +9,7 @@ import {
   pointOnCircle,
 } from "../geometry/math";
 import { intersectGeometry } from "../geometry/intersections";
+import { querySnapGeometryBounds, querySnapGridPoints, type SnapSpatialIndex } from "./spatialIndex";
 import type { Geometry, Point } from "../geometry/types";
 
 export type SnapType =
@@ -82,6 +83,8 @@ export interface SnapInput {
   /** Geometry of real vector objects. */
   objectGeometry: Geometry[];
   settings: SnapSettings;
+  /** Optional memoized broad-phase index; ignored if its source arrays differ. */
+  spatialIndex?: SnapSpatialIndex | undefined;
 }
 
 const featurePoints = (g: Geometry): SnapCandidate[] => {
@@ -136,37 +139,57 @@ export const collectSnapCandidates = (input: SnapInput): SnapCandidate[] => {
   };
 
   if (settings.types.grid) {
-    for (const p of input.gridPoints) {
-      if (near(cursor, p, tolerance)) out.push({ type: "grid", point: p, label: SNAP_LABEL.grid });
+    const indexedPoints = input.spatialIndex
+      ? querySnapGridPoints(input.spatialIndex, input.gridPoints, cursor, tolerance)
+      : null;
+    if (indexedPoints !== null) {
+      for (const point of indexedPoints) out.push({ type: "grid", point, label: SNAP_LABEL.grid });
+    } else {
+      for (const point of input.gridPoints) {
+        if (near(cursor, point, tolerance)) out.push({ type: "grid", point, label: SNAP_LABEL.grid });
+      }
     }
   }
 
+  // The broad phase returns geometry whose bounds touch the cursor window.
+  // Exact feature and closest-point checks remain authoritative below.
+  const wantsGeometry = settings.types.endpoint || settings.types.center ||
+    settings.types.midpoint || settings.types.quadrant || settings.types.intersection || settings.types.nearest;
+  const indexedGeometry = wantsGeometry && input.spatialIndex
+    ? querySnapGeometryBounds(input.spatialIndex, input.gridGeometry, input.objectGeometry, cursor, tolerance)
+    : null;
+  const geometryEntries: { geometry: Geometry; index: number }[] =
+    indexedGeometry ?? (wantsGeometry
+      ? [...input.gridGeometry, ...input.objectGeometry].flatMap((geometry, index) =>
+          geometry ? [{ geometry, index }] : [],
+        )
+      : []);
+  const objectEntries = geometryEntries.filter(entry => entry.index >= input.gridGeometry.length);
+
   if (settings.types.endpoint || settings.types.center || settings.types.midpoint || settings.types.quadrant) {
-    for (const g of input.objectGeometry) featurePoints(g).forEach(push);
+    for (const entry of objectEntries) featurePoints(entry.geometry).forEach(push);
   }
 
   if (settings.types.intersection) {
-    // Reject distant geometry once per pointer update, not once per pair.
-    // Preserve grid-before-object ordering and the original rejection rule
-    // so equal-distance candidates still resolve in the same order.
-    const nearby = [...input.gridGeometry, ...input.objectGeometry].filter(
-      g => g && !(dist(closestPointOnGeometry(g, cursor), cursor) > tolerance),
-    );
+    // Keep the exact legacy closest-point rejection and original pair order.
+    const nearby = geometryEntries
+      .filter(entry => !(dist(closestPointOnGeometry(entry.geometry, cursor), cursor) > tolerance))
+      .map(entry => entry.geometry);
     for (let i = 0; i < nearby.length; i += 1) {
       for (let j = i + 1; j < nearby.length; j += 1) {
         const gi = nearby[i];
         const gj = nearby[j];
         if (!gi || !gj) continue;
-        for (const p of intersectGeometry(gi, gj)) {
-          push({ type: "intersection", point: p, label: SNAP_LABEL.intersection });
+        for (const point of intersectGeometry(gi, gj)) {
+          push({ type: "intersection", point, label: SNAP_LABEL.intersection });
         }
       }
     }
   }
 
   if (settings.types.nearest) {
-    for (const g of input.objectGeometry) {
-      push({ type: "nearest", point: closestPointOnGeometry(g, cursor), label: SNAP_LABEL.nearest });
+    for (const entry of objectEntries) {
+      push({ type: "nearest", point: closestPointOnGeometry(entry.geometry, cursor), label: SNAP_LABEL.nearest });
     }
   }
 

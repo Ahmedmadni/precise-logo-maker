@@ -16,6 +16,7 @@ import {
 import type { Geometry, Point, VectorObject, PathGeometry } from "../../core/geometry/types";
 import { knifeLineParameters, splitShapeAtAngle, angledCutGuide, type SplitResult } from "../../objects/splitShape";
 import { resolveSnap, type SnapResult } from "../../core/snapping/snap";
+import { buildSnapSpatialIndex } from "../../core/snapping/spatialIndex";
 import { constrainPoint } from "../../core/precision/constraints";
 import { applyHandle, constrainHandle, handlesOf, pickHandle } from "../../editor/handles";
 import {nudgePathNodes} from "../../editor/path-nodes";
@@ -339,6 +340,12 @@ export function StudioCanvas() {
     () => doc.objects.filter((o) => o.visible).map((o) => o.geometry),
     [doc.objects],
   );
+  const snapSpatialIndex = useMemo(
+    () => snapSettings.enabled
+      ? buildSnapSpatialIndex(gridData.points, gridData.geometry, objectGeometry)
+      : undefined,
+    [gridData.points, gridData.geometry, objectGeometry, snapSettings.enabled],
+  );
 
   // Track container size for fit operations.
   useEffect(() => {
@@ -431,10 +438,11 @@ export function StudioCanvas() {
         gridGeometry: gridData.geometry,
         objectGeometry,
         settings: snapSettings,
+        spatialIndex: snapSpatialIndex,
       });
       return { point: result ? result.point : world, snap: result };
     },
-    [gridData, objectGeometry, snapSettings, view.zoom],
+    [gridData, objectGeometry, snapSpatialIndex, snapSettings, view.zoom],
   );
 
   const applyPrecision = useCallback(
@@ -445,7 +453,7 @@ export function StudioCanvas() {
 
   const dragMovement=(drag:NonNullable<typeof dragRef.current>,world:Point,free:boolean)=>{
     if(dist(world,drag.start)*view.zoom<2)return {offset:null,snap:null};
-    const snap=free?null:resolveSnap({cursor:world,tolerance:SNAP_PIXELS/view.zoom,gridPoints:gridData.points,gridGeometry:gridData.geometry,objectGeometry:drag.targets,settings:snapSettings});
+    const snap=free?null:resolveSnap({cursor:world,tolerance:SNAP_PIXELS/view.zoom,gridPoints:gridData.points,gridGeometry:gridData.geometry,objectGeometry:drag.targets,settings:snapSettings,spatialIndex:snapSpatialIndex});
     const end=snap?.point??world;
     return {offset:pt(end.x-drag.start.x,end.y-drag.start.y),snap};
   };
