@@ -11,6 +11,8 @@ describe("memoized snap spatial index",()=>{
     const points:Point[]=[];
     for(let y=-250;y<=250;y++)for(let x=-250;x<=250;x++)points.push({x,y});
     const index=buildSnapSpatialIndex(points,[],[]);
+    expect(index.sortedGridPointIndices).toBeInstanceOf(Uint32Array);
+    expect(index.sortedGridPointIndices?.byteLength).toBe(points.length * Uint32Array.BYTES_PER_ELEMENT);
     const found=querySnapGridPoints(index,points,{x:0.2,y:0.2},0.5);
     expect(found).toEqual([{x:0,y:0}]);
     expect(found?.length).toBeLessThan(points.length/1000);
