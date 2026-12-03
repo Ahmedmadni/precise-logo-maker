@@ -11,8 +11,8 @@ interface GridLayerProps {
  * drawing, or moving objects never re-serializes grid geometry.
  */
 export const GridLayer = memo(function GridLayer({ grid }: GridLayerProps) {
-  const built = useMemo(() => buildGridGeometry(grid), [grid]);
-  if (!grid.visible) return null;
+  const built = useMemo(() => grid.visible ? buildGridGeometry(grid) : null, [grid]);
+  if (!built) return null;
 
   return (
     <g opacity={grid.opacity} data-grid-id={grid.id}>
