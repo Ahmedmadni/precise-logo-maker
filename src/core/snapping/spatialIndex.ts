@@ -38,12 +38,18 @@ const validBounds = (bounds: Bounds): boolean =>
   Number.isFinite(bounds.maxX) && Number.isFinite(bounds.maxY) &&
   bounds.minX <= bounds.maxX && bounds.minY <= bounds.maxY;
 
-const union = (entries: SnapGeometryEntry[]): Bounds => ({
-  minX: Math.min(...entries.map(entry => entry.bounds.minX)),
-  minY: Math.min(...entries.map(entry => entry.bounds.minY)),
-  maxX: Math.max(...entries.map(entry => entry.bounds.maxX)),
-  maxY: Math.max(...entries.map(entry => entry.bounds.maxY)),
-});
+const union = (entries: SnapGeometryEntry[]): Bounds => {
+  const first = entries[0]!.bounds;
+  const bounds = { ...first };
+  for (let i = 1; i < entries.length; i += 1) {
+    const next = entries[i]!.bounds;
+    bounds.minX = Math.min(bounds.minX, next.minX);
+    bounds.minY = Math.min(bounds.minY, next.minY);
+    bounds.maxX = Math.max(bounds.maxX, next.maxX);
+    bounds.maxY = Math.max(bounds.maxY, next.maxY);
+  }
+  return bounds;
+};
 
 const centerX = (entry: SnapGeometryEntry): number =>
   entry.bounds.minX + (entry.bounds.maxX - entry.bounds.minX) / 2;
@@ -173,7 +179,7 @@ export function querySnapGeometryBounds(
   };
   const found: SnapGeometryEntry[] = [];
   queryNode(root, area, found);
-  found.push(...index.geometryOverflow);
+  for (const entry of index.geometryOverflow) found.push(entry);
   found.sort((a, b) => a.index - b.index);
   return found;
 }
