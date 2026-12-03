@@ -5,7 +5,6 @@ import {
   dist,
   normalize,
   pathSegments,
-  sampledPathSegments,
   pt,
   scale,
   sub,
@@ -13,6 +12,7 @@ import {
 import type { ArcGeometry, CircleGeometry, Geometry, LineGeometry, PathGeometry, Point } from "./types";
 import { lineCubicIntersections } from "./cubicLine";
 import { circleCubicIntersections } from "./cubicCircle";
+import { cubicCubicIntersections, type Cubic } from "./cubicPair";
 
 const onSegment = (a: Point, b: Point, p: Point): boolean => {
   const minX = Math.min(a.x, b.x) - 1e-7;
@@ -114,32 +114,48 @@ function intersectPrimitivePath(primitive:LineGeometry|CircleGeometry|ArcGeometr
   return out;
 }
 
+type PathEdge = { line:LineGeometry; cubic?:Cubic };
+function pathEdges(path:PathGeometry):PathEdge[]{
+  const edges=pathSegments(path.points,path.closed);
+  if(path.closed&&path.points.length===2&&path.cubicSegments?.[1]){
+    edges.push([path.points[1]!,path.points[0]!]);
+  }
+  const out=edges.map(([a,b],i):PathEdge=>{
+    const line:LineGeometry={kind:"line",a,b};
+    const c=path.cubicSegments?.[i];
+    return c&&[c.control1?.x,c.control1?.y,c.control2?.x,c.control2?.y].every(Number.isFinite)
+      ? {line,cubic:[a,c.control1,c.control2,b]} : {line};
+  });
+  if(path.closed)for(const ring of path.holes??[]){
+    if(ring.length<3)continue;
+    for(const [a,b] of pathSegments(ring,true))out.push({line:{kind:"line",a,b}});
+  }
+  return out;
+}
+function intersectPathEdges(a:PathEdge,b:PathEdge):Point[]{
+  if(a.cubic&&b.cubic)return cubicCubicIntersections(a.cubic,b.cubic);
+  if(a.cubic){
+    const [start,control1,control2,end]=a.cubic;
+    return lineCubicIntersections(b.line,start,{control1,control2},end);
+  }
+  if(b.cubic){
+    const [start,control1,control2,end]=b.cubic;
+    return lineCubicIntersections(a.line,start,{control1,control2},end);
+  }
+  return lineLineIntersection(a.line,b.line);
+}
+
 /** Intersections between any two supported primitives, filtered to real spans. */
 export const intersectGeometry = (g1: Geometry, g2: Geometry): Point[] => {
   if(g1.kind!=="path"&&g2.kind==="path")return intersectPrimitivePath(g1,g2,true);
   if(g1.kind==="path"&&g2.kind!=="path")return intersectPrimitivePath(g2,g1,false);
-  // For path/path pairs, use sampled cubic spans rather than
-  // intersecting invisible chords between anchors. Closed inner rings are
-  // also part of the visible boundary. Cubic intersections remain approximate.
-  if (g1.kind === "path" || g2.kind === "path") {
-    const expand = (g: Geometry): Geometry[] => {
-      if (g.kind !== "path") return [g];
-      const outer = sampledPathSegments(g);
-      const inner = g.closed
-        ? (g.holes ?? []).filter(ring => ring.length >= 3).flatMap(ring => pathSegments(ring, true))
-        : [];
-      return outer.concat(inner).map(([a, b]) => ({ kind: "line", a, b }));
-    };
-    const first = expand(g1);
-    const second = expand(g2);
-    const out: Point[] = [];
-    for (const a of first) {
-      for (const b of second) {
-        for (const point of intersectGeometry(a, b)) out.push(point);
-      }
-    }
+  if(g1.kind==="path"&&g2.kind==="path"){
+    const first=pathEdges(g1),second=pathEdges(g2),out:Point[]=[];
+    for(const a of first)for(const b of second)for(const point of intersectPathEdges(a,b))out.push(point);
     return out;
   }
+  // Exhaustive path handling above; retain a narrowing guard for primitives.
+  if(g1.kind==="path"||g2.kind==="path")return [];
 
   const raw = ((): Point[] => {
     if (g1.kind === "line" && g2.kind === "line") return lineLineIntersection(g1, g2);
