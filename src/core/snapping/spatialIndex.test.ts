@@ -34,6 +34,7 @@ describe("memoized snap spatial index",()=>{
     const found=querySnapGeometryBounds(index,grid,objects,{x:0,y:0},0.5);
     expect(found?.map(entry=>entry.index)).toEqual([2000,4001]);
     expect(found?.map(entry=>entry.geometry)).toEqual([grid[2000],objects[0]]);
+    expect(querySnapGeometryBounds(index,grid,objects,{x:0,y:0},5000)).toBeNull();
   });
 
   it("retains malformed or unbounded geometry in the compatibility overflow list",()=>{
