@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {pngDimensions,buildSvgDocument,hasExportLiveText,hasExportArtwork} from "./export";
 import type {DocumentState} from "../store/studioStore";
-import {geometryToPathData,geometryToExportPathData} from "./render";
+import {geometryToPathData,geometryToExportPathData,geometryToGridPathData} from "./render";
 const doc={artboard:{width:800,height:400,unit:"px",background:"#fff"},objects:[],grids:[],lettering:[]} as DocumentState;
 describe("export safety",()=>{
   it("preserves aspect ratio and guards raster allocation",()=>{
@@ -90,8 +90,12 @@ describe("SVG coordinate precision",()=>{
     const svg=buildSvgDocument({...doc,objects:[object]},{background:false});
     expect(svg).toContain('d="M 0.000001 0 C 0.123456789 -1e-8 9.987654321 20.000001 10.000001 20.000002"');
     const preview=geometryToPathData(object.geometry);
-    expect(preview).toContain("M 0.0000 0");
+    expect(preview).toBe(geometryToExportPathData(object.geometry));
+    expect(svg).toContain('d="'+preview+'"');
     expect([object.geometry,object.geometry].map(geometryToPathData)).toEqual([preview,preview]);
+    const grid=geometryToGridPathData(object.geometry);
+    expect(grid).toContain("M 0.0000 0");
+    expect([object.geometry,object.geometry].map(geometryToGridPathData)).toEqual([grid,grid]);
   });
   it("preserves small circles, full-circle arcs and compound inner rings",()=>{
     const radius=0.0000123456789;
@@ -102,5 +106,6 @@ describe("SVG coordinate precision",()=>{
     expect(geometryToExportPathData(circle)).toContain("A 0.0000123456789 0.0000123456789");
     expect(geometryToExportPathData(arc)).toBe(geometryToExportPathData(circle));
     expect(geometryToExportPathData(path)).toContain("M 0.123456789 0.1000");
+    for(const geometry of [circle,arc,path]) expect(geometryToPathData(geometry)).toBe(geometryToExportPathData(geometry));
   });
 });
