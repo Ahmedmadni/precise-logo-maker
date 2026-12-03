@@ -27,6 +27,10 @@ describe("memoized snap spatial index",()=>{
     expect(querySnapGridPoints(index,points,cursor,tolerance)).toEqual(expected);
     expect(querySnapGridPoints(index,[...points],cursor,tolerance)).toBeNull();
     expect(querySnapGridPoints(index,points,{x:1060,y:1000},1000)).toBeNull();
+    const exceptional:Point[]=[...Array.from({length:128},(_,i)=>({x:1000+i,y:1000})),{x:Infinity,y:0},{x:0,y:NaN}];
+    const exceptionalIndex=buildSnapSpatialIndex(exceptional,[],[]);
+    expect(querySnapGridPoints(exceptionalIndex,exceptional,{x:0,y:0},Infinity))
+      .toEqual(exceptional.filter(point=>Math.hypot(point.x,point.y)<=Infinity));
   });
 
   it("returns only local geometry bounds in original grid-then-object order",()=>{
