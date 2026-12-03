@@ -49,7 +49,8 @@ describe("visible compound and cubic intersections",()=>{
   });
 
   it("intersects two curved paths without substituting their chords",()=>{
-    const crossing:PathGeometry={kind:"path",closed:false,points:[{x:50,y:60},{x:50,y:90}]};
+    const crossing:PathGeometry={kind:"path",closed:false,points:[{x:40,y:60},{x:60,y:90}],
+      cubicSegments:[{control1:{x:60,y:60},control2:{x:40,y:90}}]};
     const hits=intersectGeometry(curve,crossing);
     expect(hits.length).toBeGreaterThan(0);
     for(const hit of hits)expect(hit.y).toBeCloseTo(75,8);
