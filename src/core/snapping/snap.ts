@@ -160,7 +160,9 @@ export const collectSnapCandidates = (input: SnapInput): SnapCandidate[] => {
     : null;
   const geometryEntries: { geometry: Geometry; index: number }[] =
     indexedGeometry ?? (wantsGeometry
-      ? [...input.gridGeometry, ...input.objectGeometry].map((geometry, index) => ({ geometry, index }))
+      ? [...input.gridGeometry, ...input.objectGeometry].flatMap((geometry, index) =>
+          geometry ? [{ geometry, index }] : [],
+        )
       : []);
   const objectEntries = geometryEntries.filter(entry => entry.index >= input.gridGeometry.length);
 
