@@ -126,7 +126,7 @@ export function querySnapGridPoints(
       !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y) || Number.isNaN(tolerance)) return null;
   if (tolerance < 0) return [];
   if (tolerance === Infinity) {
-    return entries.slice().sort((a, b) => a.index - b.index).map(entry => entry.point);
+    return gridPoints.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
   }
 
   const minX = cursor.x - tolerance;
