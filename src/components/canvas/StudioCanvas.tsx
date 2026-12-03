@@ -440,7 +440,7 @@ export function StudioCanvas() {
       });
       return { point: result ? result.point : world, snap: result };
     },
-    [gridData, objectGeometry, snapSettings, view.zoom],
+    [gridData, objectGeometry, snapSpatialIndex, snapSettings, view.zoom],
   );
 
   const applyPrecision = useCallback(
