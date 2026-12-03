@@ -1,4 +1,4 @@
-import { geometryBounds } from "../geometry/math";
+import { expandBounds, geometryBounds } from "../geometry/math";
 import type { Bounds, Geometry, Point } from "../geometry/types";
 
 type GridPointIndex = Uint32Array;
@@ -91,7 +91,9 @@ export function buildSnapSpatialIndex(
   for (let index = 0; index < all.length; index += 1) {
     const geometry = all[index];
     if (!geometry) continue;
-    const bounds = geometryBounds(geometry);
+    // Arc center is a snap feature even when it lies outside the visible arc AABB.
+    const rawBounds = geometryBounds(geometry);
+    const bounds = geometry.kind === "arc" ? expandBounds(rawBounds, geometry.center) : rawBounds;
     const entry = { geometry, index, bounds };
     (validBounds(bounds) ? valid : geometryOverflow).push(entry);
   }
