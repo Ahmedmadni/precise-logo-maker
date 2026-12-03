@@ -153,10 +153,12 @@ export const collectSnapCandidates = (input: SnapInput): SnapCandidate[] => {
 
   // The broad phase returns geometry whose bounds touch the cursor window.
   // Exact feature and closest-point checks remain authoritative below.
-  const indexedGeometry = input.spatialIndex
+  const wantsGeometry = settings.types.endpoint || settings.types.center ||
+    settings.types.midpoint || settings.types.quadrant || settings.types.intersection || settings.types.nearest;
+  const indexedGeometry = wantsGeometry && input.spatialIndex
     ? querySnapGeometryBounds(input.spatialIndex, input.gridGeometry, input.objectGeometry, cursor, tolerance)
     : null;
-  const allGeometry = [...input.gridGeometry, ...input.objectGeometry];
+  const allGeometry = wantsGeometry ? [...input.gridGeometry, ...input.objectGeometry] : [];
   const geometryEntries: { geometry: Geometry; index: number }[] =
     indexedGeometry ?? allGeometry.map((geometry, index) => ({ geometry, index }));
   const objectEntries = geometryEntries.filter(entry => entry.index >= input.gridGeometry.length);
