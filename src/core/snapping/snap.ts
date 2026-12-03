@@ -84,7 +84,7 @@ export interface SnapInput {
   objectGeometry: Geometry[];
   settings: SnapSettings;
   /** Optional memoized broad-phase index; ignored if its source arrays differ. */
-  spatialIndex?: SnapSpatialIndex;
+  spatialIndex?: SnapSpatialIndex | undefined;
 }
 
 const featurePoints = (g: Geometry): SnapCandidate[] => {
