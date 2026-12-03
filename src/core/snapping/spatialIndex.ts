@@ -1,10 +1,7 @@
 import { geometryBounds } from "../geometry/math";
 import type { Bounds, Geometry, Point } from "../geometry/types";
 
-interface GridPointEntry {
-  point: Point;
-  index: number;
-}
+type GridPointIndex = Uint32Array;
 
 export interface SnapGeometryEntry {
   geometry: Geometry;
@@ -24,7 +21,7 @@ export interface SnapSpatialIndex {
   readonly gridPoints: Point[];
   readonly gridGeometry: Geometry[];
   readonly objectGeometry: Geometry[];
-  readonly sortedGridPoints: GridPointEntry[] | null;
+  readonly sortedGridPointIndices: GridPointIndex | null;
   readonly geometryRoot: SnapGeometryNode | null;
   readonly geometryOverflow: SnapGeometryEntry[];
 }
@@ -76,11 +73,17 @@ export function buildSnapSpatialIndex(
   gridGeometry: Geometry[],
   objectGeometry: Geometry[],
 ): SnapSpatialIndex {
-  const sortedGridPoints = gridPoints.length >= GRID_POINT_INDEX_THRESHOLD
-    ? gridPoints.flatMap((point, index) =>
-        Number.isFinite(point.x) && Number.isFinite(point.y) ? [{ point, index }] : [],
-      ).sort((a, b) => a.point.x - b.point.x || a.index - b.index)
-    : null;
+  let sortedGridPointIndices: GridPointIndex | null = null;
+  if (gridPoints.length >= GRID_POINT_INDEX_THRESHOLD) {
+    const buffer = new Uint32Array(gridPoints.length);
+    let count = 0;
+    for (let index = 0; index < gridPoints.length; index += 1) {
+      const point = gridPoints[index]!;
+      if (Number.isFinite(point.x) && Number.isFinite(point.y)) buffer[count++] = index;
+    }
+    sortedGridPointIndices = buffer.subarray(0, count);
+    sortedGridPointIndices.sort((a, b) => gridPoints[a]!.x - gridPoints[b]!.x || a - b);
+  }
 
   const valid: SnapGeometryEntry[] = [];
   const geometryOverflow: SnapGeometryEntry[] = [];
@@ -97,18 +100,18 @@ export function buildSnapSpatialIndex(
     gridPoints,
     gridGeometry,
     objectGeometry,
-    sortedGridPoints,
+    sortedGridPointIndices,
     geometryRoot: valid.length >= GEOMETRY_INDEX_THRESHOLD ? buildNode(valid) : null,
     geometryOverflow,
   };
 };
 
-const lowerBoundX = (entries: GridPointEntry[], x: number): number => {
+const lowerBoundX = (entries: GridPointIndex, gridPoints: Point[], x: number): number => {
   let low = 0;
   let high = entries.length;
   while (low < high) {
     const middle = (low + high) >>> 1;
-    if (entries[middle]!.point.x < x) low = middle + 1;
+    if (gridPoints[entries[middle]!]!.x < x) low = middle + 1;
     else high = middle;
   }
   return low;
@@ -121,7 +124,7 @@ export function querySnapGridPoints(
   cursor: Point,
   tolerance: number,
 ): Point[] | null {
-  const entries = index.sortedGridPoints;
+  const entries = index.sortedGridPointIndices;
   if (index.gridPoints !== gridPoints || !entries ||
       !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y) || Number.isNaN(tolerance)) return null;
   if (tolerance < 0) return [];
@@ -131,17 +134,18 @@ export function querySnapGridPoints(
 
   const minX = cursor.x - tolerance;
   const maxX = cursor.x + tolerance;
-  const found: GridPointEntry[] = [];
-  for (let i = lowerBoundX(entries, minX); i < entries.length; i += 1) {
-    const entry = entries[i]!;
-    if (entry.point.x > maxX) break;
-    if (Math.abs(entry.point.y - cursor.y) <= tolerance &&
-        Math.hypot(entry.point.x - cursor.x, entry.point.y - cursor.y) <= tolerance) {
-      found.push(entry);
+  const found: number[] = [];
+  for (let i = lowerBoundX(entries, gridPoints, minX); i < entries.length; i += 1) {
+    const pointIndex = entries[i]!;
+    const point = gridPoints[pointIndex]!;
+    if (point.x > maxX) break;
+    if (Math.abs(point.y - cursor.y) <= tolerance &&
+        Math.hypot(point.x - cursor.x, point.y - cursor.y) <= tolerance) {
+      found.push(pointIndex);
     }
   }
-  found.sort((a, b) => a.index - b.index);
-  return found.map(entry => entry.point);
+  found.sort((a, b) => a - b);
+  return found.map(pointIndex => gridPoints[pointIndex]!);
 };
 
 const overlaps = (a: Bounds, b: Bounds): boolean =>
