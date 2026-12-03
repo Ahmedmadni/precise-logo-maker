@@ -51,6 +51,7 @@ describe("intersection prefilter parity",()=>{
       {kind:"path",closed:false,points:[{x:0,y:0},{x:100,y:0}],
         cubicSegments:[{control1:{x:0,y:100},control2:{x:100,y:100}}]},
     ];
+    for(let i=0;i<24;i++)objectGeometry.push(line(1000+i,1000,1001+i,1001));
     const gridPoints=Array.from({length:128},(_,i)=>({x:1000+i,y:1000}));
     gridPoints.push({x:0,y:0},{x:0,y:0},{x:1,y:0});
     const index=buildSnapSpatialIndex(gridPoints,gridGeometry,objectGeometry);
