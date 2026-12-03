@@ -341,8 +341,10 @@ export function StudioCanvas() {
     [doc.objects],
   );
   const snapSpatialIndex = useMemo(
-    () => buildSnapSpatialIndex(gridData.points, gridData.geometry, objectGeometry),
-    [gridData.points, gridData.geometry, objectGeometry],
+    () => snapSettings.enabled
+      ? buildSnapSpatialIndex(gridData.points, gridData.geometry, objectGeometry)
+      : undefined,
+    [gridData.points, gridData.geometry, objectGeometry, snapSettings.enabled],
   );
 
   // Track container size for fit operations.
