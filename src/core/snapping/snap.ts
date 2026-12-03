@@ -5,6 +5,7 @@ import {
   arcStartPoint,
   closestPointOnGeometry,
   dist,
+  geometryBounds,
   mid,
   pointOnCircle,
 } from "../geometry/math";
@@ -171,9 +172,18 @@ export const collectSnapCandidates = (input: SnapInput): SnapCandidate[] => {
   }
 
   if (settings.types.intersection) {
-    // Keep the exact legacy closest-point rejection and original pair order.
+    // A sampled closest point can miss a true cubic crossing at high zoom.
+    // For cubic paths use a conservative bounds check instead of rejecting
+    // exact line/curve roots based on the 24-segment picking approximation.
     const nearby = geometryEntries
-      .filter(entry => !(dist(closestPointOnGeometry(entry.geometry, cursor), cursor) > tolerance))
+      .filter(({geometry:g}) => {
+        if(g.kind==="path"&&g.cubicSegments?.some(Boolean)){
+          const b=geometryBounds(g);
+          return !(cursor.x+tolerance<b.minX||cursor.x-tolerance>b.maxX||
+            cursor.y+tolerance<b.minY||cursor.y-tolerance>b.maxY);
+        }
+        return !(dist(closestPointOnGeometry(g,cursor),cursor)>tolerance);
+      })
       .map(entry => entry.geometry);
     for (let i = 0; i < nearby.length; i += 1) {
       for (let j = i + 1; j < nearby.length; j += 1) {
