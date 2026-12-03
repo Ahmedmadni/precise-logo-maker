@@ -142,7 +142,9 @@ export function querySnapGridPoints(
       !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y) || Number.isNaN(tolerance)) return null;
   if (tolerance < 0) return [];
   if (tolerance === Infinity) {
-    return gridPoints.filter(point => Number.isFinite(point.x) && Number.isFinite(point.y));
+    // Match the legacy distance check: infinities remain candidates at infinite tolerance;
+    // NaN coordinates still fail the comparison naturally.
+    return gridPoints.filter(point => !Number.isNaN(point.x) && !Number.isNaN(point.y));
   }
 
   const minX = cursor.x - tolerance;
