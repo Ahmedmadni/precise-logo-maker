@@ -24,6 +24,7 @@ describe("memoized snap spatial index",()=>{
     const expected=points.filter(point=>Math.hypot(point.x-cursor.x,point.y-cursor.y)<=tolerance);
     expect(querySnapGridPoints(index,points,cursor,tolerance)).toEqual(expected);
     expect(querySnapGridPoints(index,[...points],cursor,tolerance)).toBeNull();
+    expect(querySnapGridPoints(index,points,{x:1060,y:1000},1000)).toBeNull();
   });
 
   it("returns only local geometry bounds in original grid-then-object order",()=>{
