@@ -22,9 +22,14 @@ describe("adaptive cubic pair intersections",()=>{
   it("retains multiple distinct crossings in curve parameter order",()=>{
     const a:Cubic=[{x:0,y:0},{x:100/3,y:0},{x:200/3,y:10/3},{x:100,y:10}];
     const b:Cubic=[{x:0,y:-0.08},{x:100/3,y:0.14},{x:200/3,y:10/3-0.14},{x:100,y:10.08}];
-    const hits=cubicCubicIntersections(a,b);
-    expect(hits).toHaveLength(3);
-    [20,50,80].forEach((x,i)=>{expect(hits[i]!.x).toBeCloseTo(x,6);expect(hits[i]!.y).toBeCloseTo(10*(x/100)**2,6);});
+    for(const hits of [cubicCubicIntersections(a,b),cubicCubicIntersections(b,a)]){
+      expect(hits).toHaveLength(3);
+      [20,50,80].forEach((x,i)=>{expect(hits[i]!.x).toBeCloseTo(x,6);expect(hits[i]!.y).toBeCloseTo(10*(x/100)**2,6);});
+    }
+    // Near-parallel, but strictly separated control hulls must not invent hits.
+    const shifted=a.map(p=>({x:p.x,y:p.y+0.0001})) as unknown as Cubic;
+    expect(cubicCubicIntersections(a,shifted)).toEqual([]);
+    expect(cubicCubicIntersections(shifted,a)).toEqual([]);
   });
   it("does not report disjoint curves or coincident reversed spans",()=>{
     const shifted=arch.map(p=>({x:p.x,y:p.y+101})) as unknown as Cubic;
