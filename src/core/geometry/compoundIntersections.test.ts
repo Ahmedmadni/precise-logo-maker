@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { intersectGeometry } from "./intersections";
+import { resolveSnap, DEFAULT_SNAP_SETTINGS } from "../snapping/snap";
+import { buildSnapSpatialIndex } from "../snapping/spatialIndex";
 import type { Geometry, LineGeometry, PathGeometry } from "./types";
 
 const line = (x1:number,y1:number,x2:number,y2:number):LineGeometry =>
@@ -46,6 +48,17 @@ describe("visible compound and cubic intersections",()=>{
       expect(intersectGeometry(a,b).map(p=>p.x).sort((x,y)=>x-y)).toEqual([0,30,70,100]);
     }
     expect(intersectGeometry({...compound,closed:false},line(20,50,80,50))).toEqual([]);
+  });
+
+  it("resolves the visible curve intersection with spatial indexing enabled",()=>{
+    const gridGeometry:Geometry[]=[line(50,70,50,80),...Array.from({length:16},(_,i)=>line(1000+i,1000,1001+i,1001))];
+    const objectGeometry:Geometry[]=[curve], gridPoints: {x:number;y:number}[]=[];
+    const spatialIndex=buildSnapSpatialIndex(gridPoints,gridGeometry,objectGeometry);
+    const result=resolveSnap({cursor:{x:50,y:75},tolerance:1,gridPoints,gridGeometry,objectGeometry,
+      settings:DEFAULT_SNAP_SETTINGS,spatialIndex});
+    expect(result?.type).toBe("intersection");
+    expect(result?.point.x).toBeCloseTo(50,8);
+    expect(result?.point.y).toBeCloseTo(75,8);
   });
 
   it("intersects two curved paths without substituting their chords",()=>{
