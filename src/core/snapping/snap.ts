@@ -135,24 +135,28 @@ export const collectSnapCandidates = (input: SnapInput): SnapCandidate[] => {
     out.push(c);
   };
 
-  for (const p of input.gridPoints) push({ type: "grid", point: p, label: SNAP_LABEL.grid });
+  if (settings.types.grid) {
+    for (const p of input.gridPoints) {
+      if (near(cursor, p, tolerance)) out.push({ type: "grid", point: p, label: SNAP_LABEL.grid });
+    }
+  }
 
-  const all = [...input.gridGeometry, ...input.objectGeometry];
-  for (const g of input.objectGeometry) featurePoints(g).forEach(push);
+  if (settings.types.endpoint || settings.types.center || settings.types.midpoint || settings.types.quadrant) {
+    for (const g of input.objectGeometry) featurePoints(g).forEach(push);
+  }
 
   if (settings.types.intersection) {
-    for (let i = 0; i < all.length; i += 1) {
-      for (let j = i + 1; j < all.length; j += 1) {
-        const gi = all[i];
-        const gj = all[j];
+    // Reject distant geometry once per pointer update, not once per pair.
+    // Preserve grid-before-object ordering and the original rejection rule
+    // so equal-distance candidates still resolve in the same order.
+    const nearby = [...input.gridGeometry, ...input.objectGeometry].filter(
+      g => g && !(dist(closestPointOnGeometry(g, cursor), cursor) > tolerance),
+    );
+    for (let i = 0; i < nearby.length; i += 1) {
+      for (let j = i + 1; j < nearby.length; j += 1) {
+        const gi = nearby[i];
+        const gj = nearby[j];
         if (!gi || !gj) continue;
-        // Cheap rejection: skip pairs whose closest approach is far from the cursor.
-        if (
-          dist(closestPointOnGeometry(gi, cursor), cursor) > tolerance ||
-          dist(closestPointOnGeometry(gj, cursor), cursor) > tolerance
-        ) {
-          continue;
-        }
         for (const p of intersectGeometry(gi, gj)) {
           push({ type: "intersection", point: p, label: SNAP_LABEL.intersection });
         }
