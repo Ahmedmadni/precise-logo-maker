@@ -157,7 +157,8 @@ export const collectSnapCandidates = (input: SnapInput): SnapCandidate[] => {
     ? querySnapGeometryBounds(input.spatialIndex, input.gridGeometry, input.objectGeometry, cursor, tolerance)
     : null;
   const allGeometry = [...input.gridGeometry, ...input.objectGeometry];
-  const geometryEntries = indexedGeometry ?? allGeometry.map((geometry, index) => ({ geometry, index, bounds: undefined }));
+  const geometryEntries: { geometry: Geometry; index: number }[] =
+    indexedGeometry ?? allGeometry.map((geometry, index) => ({ geometry, index }));
   const objectEntries = geometryEntries.filter(entry => entry.index >= input.gridGeometry.length);
 
   if (settings.types.endpoint || settings.types.center || settings.types.midpoint || settings.types.quadrant) {
