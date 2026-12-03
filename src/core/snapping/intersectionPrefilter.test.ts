@@ -47,6 +47,7 @@ describe("intersection prefilter parity",()=>{
     const gridGeometry:Geometry[]=[line(-10,-10,10,10),line(-10,10,10,-10),line(-10,0,10,0)];
     const objectGeometry:Geometry[]=[
       {kind:"circle",center:{x:0,y:0},radius:5},
+      {kind:"arc",center:{x:300,y:300},radius:100,startAngle:45,endAngle:135},
       line(0,-10,0,10),
       {kind:"path",closed:false,points:[{x:0,y:0},{x:100,y:0}],
         cubicSegments:[{control1:{x:0,y:100},control2:{x:100,y:100}}]},
@@ -55,7 +56,7 @@ describe("intersection prefilter parity",()=>{
     const gridPoints=Array.from({length:128},(_,i)=>({x:1000+i,y:1000}));
     gridPoints.push({x:0,y:0},{x:0,y:0},{x:1,y:0});
     const index=buildSnapSpatialIndex(gridPoints,gridGeometry,objectGeometry);
-    for(const cursor of [{x:0,y:0},{x:1,y:0},{x:50,y:0},{x:5,y:0},{x:500,y:500}]){
+    for(const cursor of [{x:0,y:0},{x:1,y:0},{x:50,y:0},{x:5,y:0},{x:300,y:300},{x:500,y:500}]){
       for(const tolerance of [0,0.5,1,5,12]){
         const input:SnapInput={cursor,tolerance,gridPoints,gridGeometry,objectGeometry,settings:DEFAULT_SNAP_SETTINGS};
         expect(collectSnapCandidates({...input,spatialIndex:index})).toEqual(collectSnapCandidates(input));
