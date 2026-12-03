@@ -1,3 +1,4 @@
+import { closestPointOnCubic } from "./cubicNearest";
 import type { ArcGeometry, Bounds, Geometry, PathGeometry, Point } from "./types";
 
 export const EPS = 1e-9;
@@ -122,9 +123,15 @@ export const closestPointOnGeometry = (g: Geometry, p: Point): Point => {
     case "path": {
       let best: Point = g.points[0] ?? p;
       let bestD = Infinity;
-      const edges=[...sampledPathSegments(g),...(g.closed?(g.holes??[]).flatMap(r=>pathSegments(r,true)):[])];
-      for (const [a, b] of edges) {
-        const q = closestPointOnSegment(a, b, p);
+      const edges=pathSegments(g.points,g.closed);
+      if(g.closed&&g.points.length===2&&g.cubicSegments?.[1])edges.push([g.points[1]!,g.points[0]!]);
+      const outerCount=edges.length;
+      if(g.closed)for(const ring of g.holes??[])edges.push(...pathSegments(ring,true));
+      for (let i=0;i<edges.length;i++) {
+        const [a,b]=edges[i]!;
+        const c=i<outerCount?g.cubicSegments?.[i]:undefined;
+        const q=c&&[c.control1?.x,c.control1?.y,c.control2?.x,c.control2?.y].every(Number.isFinite)
+          ? closestPointOnCubic(a,c,b,p):closestPointOnSegment(a,b,p);
         const d = dist(q, p);
         if (d < bestD) {
           bestD = d;
