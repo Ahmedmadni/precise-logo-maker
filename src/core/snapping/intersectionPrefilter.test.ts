@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { collectSnapCandidates, resolveSnap, DEFAULT_SNAP_SETTINGS, SNAP_LABEL, type SnapInput, type SnapCandidate } from "./snap";
 import { closestPointOnGeometry, dist } from "../geometry/math";
 import { intersectGeometry } from "../geometry/intersections";
+import { buildSnapSpatialIndex } from "./spatialIndex";
 import type { Geometry } from "../geometry/types";
 
 const line = (x1:number,y1:number,x2:number,y2:number):Geometry => ({
@@ -42,6 +43,26 @@ describe("intersection prefilter parity",()=>{
       }
     }
   });
+  it("preserves every snap candidate when the spatial index is enabled",()=>{
+    const gridGeometry:Geometry[]=[line(-10,-10,10,10),line(-10,10,10,-10),line(-10,0,10,0)];
+    const objectGeometry:Geometry[]=[
+      {kind:"circle",center:{x:0,y:0},radius:5},
+      line(0,-10,0,10),
+      {kind:"path",closed:false,points:[{x:0,y:0},{x:100,y:0}],
+        cubicSegments:[{control1:{x:0,y:100},control2:{x:100,y:100}}]},
+    ];
+    const gridPoints=Array.from({length:128},(_,i)=>({x:1000+i,y:1000}));
+    gridPoints.push({x:0,y:0},{x:0,y:0},{x:1,y:0});
+    const index=buildSnapSpatialIndex(gridPoints,gridGeometry,objectGeometry);
+    for(const cursor of [{x:0,y:0},{x:1,y:0},{x:50,y:0},{x:5,y:0},{x:500,y:500}]){
+      for(const tolerance of [0,0.5,1,5,12]){
+        const input:SnapInput={cursor,tolerance,gridPoints,gridGeometry,objectGeometry,settings:DEFAULT_SNAP_SETTINGS};
+        expect(collectSnapCandidates({...input,spatialIndex:index})).toEqual(collectSnapCandidates(input));
+        expect(resolveSnap({...input,spatialIndex:index})).toEqual(resolveSnap(input));
+      }
+    }
+  });
+
   it("finds the local intersection in a dense grid with thousands of distant lines",()=>{
     const gridGeometry:Geometry[]=Array.from({length:4001},(_,i)=>line(i-2000,-10,i-2000,10));
     gridGeometry.push(line(-2000,0,2000,0));
