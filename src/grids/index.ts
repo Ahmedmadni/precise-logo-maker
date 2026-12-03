@@ -461,6 +461,21 @@ export const buildGridGeometry = (grid: Grid): GridGeometry => {
   }
 };
 
+/** Collect visible, unlocked construction geometry without passing dense
+ * lattices as function arguments (which can exceed browser/WebView limits). */
+export function collectGridSnapData(grids: readonly Grid[], showGrids: boolean): { points: Point[]; geometry: Geometry[] } {
+  const points: Point[] = [];
+  const geometry: Geometry[] = [];
+  if (!showGrids) return { points, geometry };
+  for (const grid of grids) {
+    if (!grid.visible || grid.locked) continue;
+    const built = buildGridGeometry(grid);
+    for (const point of built.points) points.push(point);
+    for (const shape of built.major) geometry.push(shape);
+  }
+  return { points, geometry };
+}
+
 let gridCounter = 0;
 const nextGridId = (kind: GridKind): string => {
   gridCounter += 1;
