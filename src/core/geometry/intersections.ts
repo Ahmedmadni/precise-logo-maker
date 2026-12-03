@@ -5,6 +5,7 @@ import {
   dist,
   normalize,
   pathSegments,
+  sampledPathSegments,
   pt,
   scale,
   sub,
@@ -84,14 +85,26 @@ const keepOnArc = (g: Geometry, points: Point[]): Point[] => {
 
 /** Intersections between any two supported primitives, filtered to real spans. */
 export const intersectGeometry = (g1: Geometry, g2: Geometry): Point[] => {
-  // Poly-paths are expanded into their segments.
+  // Use the same sampled cubic spans as closest-point picking, rather than
+  // intersecting invisible chords between anchors. Closed inner rings are
+  // also part of the visible boundary. Cubic intersections remain approximate.
   if (g1.kind === "path" || g2.kind === "path") {
-    const expand = (g: Geometry): Geometry[] =>
-      g.kind === "path"
-        ? pathSegments(g.points, g.closed).map(([a, b]) => ({ kind: "line", a, b }) as Geometry)
-        : [g];
+    const expand = (g: Geometry): Geometry[] => {
+      if (g.kind !== "path") return [g];
+      const outer = sampledPathSegments(g);
+      const inner = g.closed
+        ? (g.holes ?? []).filter(ring => ring.length >= 3).flatMap(ring => pathSegments(ring, true))
+        : [];
+      return outer.concat(inner).map(([a, b]) => ({ kind: "line", a, b }));
+    };
+    const first = expand(g1);
+    const second = expand(g2);
     const out: Point[] = [];
-    for (const a of expand(g1)) for (const b of expand(g2)) out.push(...intersectGeometry(a, b));
+    for (const a of first) {
+      for (const b of second) {
+        for (const point of intersectGeometry(a, b)) out.push(point);
+      }
+    }
     return out;
   }
 
