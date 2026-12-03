@@ -52,8 +52,9 @@ const serializeGeometry = (g: Geometry, f: (n: number) => string): string => {
   }
 };
 
-/** Preview remains a unary callback, including when used directly by Array.map. */
-export const geometryToPathData = (g: Geometry): string => serializeGeometry(g, previewCoordinate);
+/** Artwork preview and export share the same full-precision path data. */
+export const geometryToPathData = (g: Geometry): string => serializeGeometry(g, exportCoordinate);
+export const geometryToExportPathData = geometryToPathData;
 
-/** Export preserves the stored coordinates instead of rounding for preview. */
-export const geometryToExportPathData = (g: Geometry): string => serializeGeometry(g, exportCoordinate);
+/** Dense construction grids are editor-only; keep their compact path format. */
+export const geometryToGridPathData = (g: Geometry): string => serializeGeometry(g, previewCoordinate);
