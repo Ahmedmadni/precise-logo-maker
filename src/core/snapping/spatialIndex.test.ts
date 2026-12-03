@@ -48,11 +48,21 @@ describe("memoized snap spatial index",()=>{
     expect(found?.map(entry=>entry.geometry)).toContain(malformed);
   });
 
+
+  it("indexes the center snap feature of a partial arc outside its visible bounds",()=>{
+    const grid:Geometry[]=[];
+    const arc:Geometry={kind:"arc",center:{x:0,y:0},radius:100,startAngle:45,endAngle:135};
+    const objects=[arc,...Array.from({length:15},(_,i)=>line(1000+i,1000,1001+i,1001))];
+    const index=buildSnapSpatialIndex([],grid,objects);
+    const found=querySnapGeometryBounds(index,grid,objects,{x:0,y:0},0.5);
+    expect(found?.map(entry=>entry.geometry)).toContain(arc);
+  });
+
   it("keeps cubic anchor midpoints discoverable even when they are not on the curve",()=>{
     const grid:Geometry[]=[];
     const curve:Geometry={kind:"path",closed:false,points:[{x:0,y:0},{x:100,y:0}],
       cubicSegments:[{control1:{x:0,y:100},control2:{x:100,y:100}}]};
-    const objects=[curve];
+    const objects=[curve,...Array.from({length:15},(_,i)=>line(1000+i,1000,1001+i,1001))];
     const index=buildSnapSpatialIndex([],grid,objects);
     expect(querySnapGeometryBounds(index,grid,objects,{x:50,y:0},0.5)?.map(entry=>entry.geometry)).toContain(curve);
   });
