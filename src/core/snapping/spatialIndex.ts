@@ -117,6 +117,17 @@ const lowerBoundX = (entries: GridPointIndex, gridPoints: Point[], x: number): n
   return low;
 };
 
+const upperBoundX = (entries: GridPointIndex, gridPoints: Point[], x: number): number => {
+  let low = 0;
+  let high = entries.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (gridPoints[entries[middle]!]!.x <= x) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
 /** Returns null when a linear scan is cheaper or required for compatibility. */
 export function querySnapGridPoints(
   index: SnapSpatialIndex,
@@ -134,11 +145,14 @@ export function querySnapGridPoints(
 
   const minX = cursor.x - tolerance;
   const maxX = cursor.x + tolerance;
+  const start = lowerBoundX(entries, gridPoints, minX);
+  const end = upperBoundX(entries, gridPoints, maxX);
+  // A wide query is cheaper as a single linear pass over the source array.
+  if (end - start > entries.length * 0.6) return null;
   const found: number[] = [];
-  for (let i = lowerBoundX(entries, gridPoints, minX); i < entries.length; i += 1) {
+  for (let i = start; i < end; i += 1) {
     const pointIndex = entries[i]!;
     const point = gridPoints[pointIndex]!;
-    if (point.x > maxX) break;
     if (Math.abs(point.y - cursor.y) <= tolerance &&
         Math.hypot(point.x - cursor.x, point.y - cursor.y) <= tolerance) {
       found.push(pointIndex);
@@ -181,6 +195,8 @@ export function querySnapGeometryBounds(
     maxX: cursor.x + tolerance,
     maxY: cursor.y + tolerance,
   };
+  if (area.minX <= root.bounds.minX && area.minY <= root.bounds.minY &&
+      area.maxX >= root.bounds.maxX && area.maxY >= root.bounds.maxY) return null;
   const found: SnapGeometryEntry[] = [];
   queryNode(root, area, found);
   for (const entry of index.geometryOverflow) found.push(entry);
