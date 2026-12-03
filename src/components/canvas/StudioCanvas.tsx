@@ -21,7 +21,7 @@ import { applyHandle, constrainHandle, handlesOf, pickHandle } from "../../edito
 import {nudgePathNodes} from "../../editor/path-nodes";
 
 import { draftReadout, formatAngle, formatLength, measure } from "../../core/precision/measure";
-import { buildGridGeometry } from "../../grids";
+import { collectGridSnapData } from "../../grids";
 import { cellAt, compoundCellAt, paintableGrids, type GridCell } from "../../grids/cells";
 import { edgeFieldFromImage, snapToEdge, type EdgeField } from "../../core/tracing/edges";
 import { cleanStroke } from "../../core/tracing/simplify";
@@ -333,18 +333,7 @@ export function StudioCanvas() {
     [edgeField, trace.magnetic, trace.magnetRadius, trace.edgeThreshold],
   );
 
-  const gridData = useMemo(() => {
-    const points: Point[] = [];
-    const geometry: Geometry[] = [];
-    if (!showGrids) return { points, geometry };
-    for (const g of doc.grids) {
-      if (!g.visible || g.locked) continue;
-      const built = buildGridGeometry(g);
-      points.push(...built.points);
-      geometry.push(...built.major);
-    }
-    return { points, geometry };
-  }, [doc.grids, showGrids]);
+  const gridData = useMemo(() => collectGridSnapData(doc.grids, showGrids), [doc.grids, showGrids]);
 
   const objectGeometry = useMemo(
     () => doc.objects.filter((o) => o.visible).map((o) => o.geometry),

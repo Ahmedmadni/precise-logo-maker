@@ -1,7 +1,7 @@
 import {describe,it,expect} from "vitest";
 import {serializeProject,autosavePayload,parseProject,preferLargeSnapshot,nextAutosaveTimestamp,type SavedSnapshot} from "./project";
 import type {DocumentState} from "../store/studioStore";
-import {createGrid,type GridKind} from "../grids";
+import {createGrid,createSquareGrid,buildGridGeometry,collectGridSnapData,type GridKind} from "../grids";
 import {buildSvgDocument} from "./export";
 const doc={artboard:{width:100,height:100},objects:[],grids:[],lettering:[],reference:null} as unknown as DocumentState;
 const stamp="2026-11-25T10:00:00.000Z";
@@ -159,5 +159,23 @@ describe("project import integrity",()=>{
   it("rejects malformed lettering and unsupported versions",()=>{
     expect(parseProject(raw({lettering:[{id:"g",kind:"outline",x:0,y:0,size:null,rotation:0,color:"#000"}]}))).toBeNull();
     expect(parseProject(JSON.stringify({format:"logo-grid-studio",version:-1,document:doc}))).toBeNull();
+  });
+});
+
+describe("dense construction-grid recovery and snapping",()=>{
+  it("collects all 251001 allowed lattice points without spreading them into function arguments",()=>{
+    const grid={...createSquareGrid({x:0,y:0},500),spacing:1,subdivisions:1};
+    const result=collectGridSnapData([grid],true);
+    expect(result.points).toHaveLength(251001);
+    expect(result.geometry).toHaveLength(1002);
+    expect(result.points[0]).toEqual({x:-250,y:-250});
+    expect(result.points.at(-1)).toEqual({x:250,y:250});
+  });
+  it("preserves grid order and excludes hidden or locked guides from snapping",()=>{
+    const a=createSquareGrid({x:0,y:0},100),b=createSquareGrid({x:100,y:100},100);
+    const first=buildGridGeometry(a),second=buildGridGeometry(b);
+    const grids=[a,{...b,visible:false},{...b,locked:true},b];
+    expect(collectGridSnapData(grids,true)).toEqual({points:first.points.concat(second.points),geometry:first.major.concat(second.major)});
+    expect(collectGridSnapData(grids,false)).toEqual({points:[],geometry:[]});
   });
 });
