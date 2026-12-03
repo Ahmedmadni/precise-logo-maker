@@ -15,6 +15,29 @@ const ROUNDING=32*Number.EPSILON;
 const overlaps=(a:Box,b:Box)=>a.minX<=b.maxX+ROUNDING&&b.minX<=a.maxX+ROUNDING&&
   a.minY<=b.maxY+ROUNDING&&b.minY<=a.maxY+ROUNDING;
 
+/** Reject disjoint control-point convex hulls on candidate separating axes.
+ * Every hull edge joins two control points, so testing all six pair normals
+ * per hull is conservative and avoids constructing hull polygons. */
+function hullsOverlap(a:Cubic,b:Cubic):boolean{
+  for(const curve of [a,b]){
+    for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){
+      const dx=curve[j]!.x-curve[i]!.x,dy=curve[j]!.y-curve[i]!.y;
+      const length=Math.hypot(dx,dy);
+      if(length===0)continue;
+      const nx=-dy/length,ny=dx/length;
+      let amin=Infinity,amax=-Infinity,bmin=Infinity,bmax=-Infinity;
+      for(let k=0;k<4;k++){
+        const pa=a[k]!,pb=b[k]!;
+        const va=pa.x*nx+pa.y*ny,vb=pb.x*nx+pb.y*ny;
+        amin=Math.min(amin,va);amax=Math.max(amax,va);
+        bmin=Math.min(bmin,vb);bmax=Math.max(bmax,vb);
+      }
+      if(amax+ROUNDING<bmin||bmax+ROUNDING<amin)return false;
+    }
+  }
+  return true;
+}
+
 function split(p:Piece):[Piece,Piece]{
   const [a,b,c,d]=p.curve;
   const e=mix(a,b,0.5),f=mix(b,c,0.5),g=mix(c,d,0.5);
@@ -67,7 +90,7 @@ export function cubicCubicIntersections(first:Cubic,second:Cubic):Point[]{
   for(let work=0;stack.length&&work<20000;work++){
     const [p,q,depth]=stack.pop()!;
     const bp=box(p.curve),bq=box(q.curve);
-    if(!overlaps(bp,bq))continue;
+    if(!overlaps(bp,bq)||!hullsOverlap(p.curve,q.curve))continue;
     const sp=size(bp),sq=size(bq);
     if(depth>=80||(sp<=1e-7&&sq<=1e-7)){
       const hit=refine(a,b,p,q);
