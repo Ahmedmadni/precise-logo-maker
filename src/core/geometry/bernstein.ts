@@ -21,12 +21,16 @@ export function rootsOnUnitInterval(coefficients:readonly number[]):number[]{
   const cuts=[0,...critical,1];
   const roots:number[]=[];
   const append=(t:number)=>{if(!roots.some(v=>Math.abs(v-t)<=1e-12))roots.push(t);};
-  for(const t of cuts)if(Math.abs(evaluate(values,t))<=EPSILON)append(t);
+  for(const t of cuts){
+    const value=evaluate(values,t);
+    if(t===0||t===1 ? value===0 : Math.abs(value)<=EPSILON)append(t);
+  }
   for(let i=1;i<cuts.length;i++){
     let lo=cuts[i-1]!,hi=cuts[i]!;
     let flo=evaluate(values,lo);
     const fhi=evaluate(values,hi);
-    if(Math.abs(flo)<=EPSILON||Math.abs(fhi)<=EPSILON||(flo<0)===(fhi<0))continue;
+    // Interior extrema within tolerance represent a tangent, not two crossings.
+    if(flo===0||fhi===0||(lo>0&&Math.abs(flo)<=EPSILON)||(hi<1&&Math.abs(fhi)<=EPSILON)||(flo<0)===(fhi<0))continue;
     for(let j=0;j<64;j++){
       const mid=lo+(hi-lo)/2,f=evaluate(values,mid);
       if(f===0||mid===lo||mid===hi){lo=mid;hi=mid;break;}
