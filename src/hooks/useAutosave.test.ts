@@ -50,6 +50,6 @@ describe("autosave retry",()=>{
     h.set({doc:{id:2}});
     await vi.advanceTimersByTimeAsync(10000);
     expect(h.save).toHaveBeenCalledTimes(2);
-    expect(h.save.mock.calls[1][0]).toEqual({id:2});
+    expect(h.save.mock.calls[1]?.[0]).toEqual({id:2});
   });
 });
