@@ -3,6 +3,8 @@ import {autosavePayload,loadLargeAutosave,preferLargeSnapshot,nextAutosaveTimest
 import {useStudio,type StudioState,type DocumentState} from "../store/studioStore";
 
 const DEBOUNCE_MS=800;
+const RETRY_MS=5000;
+const MAX_RETRIES=3;
 
 /** Restore a clean session, persist changed documents and report only
  * the latest save attempt. A failed write stays dirty for a later retry. */
@@ -11,6 +13,7 @@ export function useAutosave():void{
     let timer:ReturnType<typeof setTimeout>|undefined;
     let cancelled=false,edited=false,applyingRestore=false;
     let revision=0;
+    let retries=0;
     const status=(value:StudioState["autosaveStatus"])=>{if(!cancelled)useStudio.setState({autosaveStatus:value});};
     status("checking");
     const local=readLocalSnapshot();
@@ -19,6 +22,9 @@ export function useAutosave():void{
     const initial=useStudio.getState().doc;
     let lastPersisted:DocumentState|null=local?.partial?null:initial;
     let dirty=false;
+    const retry=()=>{
+      if(!cancelled&&retries<MAX_RETRIES){retries++;timer=setTimeout(persist,RETRY_MS);}
+    };
     const persist=()=>{
       if(timer){clearTimeout(timer);timer=undefined;}
       if(!dirty)return;
@@ -36,13 +42,13 @@ export function useAutosave():void{
       else {lastPersisted=null;status("pending");}
       void saveLargeAutosave(current,payload).catch(()=>false).then(ok=>{
         if(cancelled||attempt!==revision||useStudio.getState().doc!==current)return;
-        if(ok||quality==="full"){lastPersisted=current;dirty=false;status("saved");}
-        else{lastPersisted=null;dirty=true;status(quality==="drawing-only"?"partial":"failed");}
+        if(ok||quality==="full"){lastPersisted=current;dirty=false;retries=0;status("saved");}
+        else{lastPersisted=null;dirty=true;status(quality==="drawing-only"?"partial":"failed");retry();}
       });
     };
     const unsubscribe=useStudio.subscribe((state,prev)=>{
       if(state.doc===prev.doc||applyingRestore)return;
-      edited=true;dirty=true;revision++;
+      edited=true;dirty=true;revision++;retries=0;
       // Even an undo back to the original document must replace a newer save.
       lastPersisted=null;status("pending");
       if(timer)clearTimeout(timer);
@@ -68,6 +74,7 @@ export function useAutosave():void{
     return ()=>{
       unsubscribe();
       persist();cancelled=true;
+      if(timer)clearTimeout(timer);
       window.removeEventListener("pagehide",persist);
       document.removeEventListener("visibilitychange",onVisibility);
     };
