@@ -29,7 +29,8 @@ export function rootsOnUnitInterval(coefficients:readonly number[]):number[]{
     let lo=cuts[i-1]!,hi=cuts[i]!;
     let flo=evaluate(values,lo);
     const fhi=evaluate(values,hi);
-    if(flo===0||fhi===0||(flo<0)===(fhi<0))continue;
+    // Interior extrema within tolerance represent a tangent, not two crossings.
+    if(flo===0||fhi===0||(lo>0&&Math.abs(flo)<=EPSILON)||(hi<1&&Math.abs(fhi)<=EPSILON)||(flo<0)===(fhi<0))continue;
     for(let j=0;j<64;j++){
       const mid=lo+(hi-lo)/2,f=evaluate(values,mid);
       if(f===0||mid===lo||mid===hi){lo=mid;hi=mid;break;}
