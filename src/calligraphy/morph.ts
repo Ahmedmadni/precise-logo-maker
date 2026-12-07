@@ -134,13 +134,26 @@ export function adjustOutlineRegionWidth(d: string, direction: MorphDirection, f
 }
 
 
+type GlyphBounds = { x:number; y:number; width:number; height:number };
+const boundsFields = ["pathData","x","y","size","rotation","scaleX","scaleY","skewX","skewY","unitsPerEm"] as const;
+const boundsCache = new WeakMap<LetteringItem,{signature:unknown[];bounds:GlyphBounds|null}>();
+
 /** Tight bounds of the transformed vector outline (not its control polygon).
  * Affine glyph transforms preserve the degree of quadratic/cubic Béziers.
  * Include endpoints and all internal roots of each coordinate derivative.
  */
 export function preciseGlyphBounds(item: LetteringItem): { x:number; y:number; width:number; height:number } | null {
   if (item.kind !== "outline" || !item.pathData) return null;
-  return precisePathBounds(item.pathData,(x,y)=>glyphPointToWorld(item,x,y));
+  // Weak keys let old document/history snapshots be collected. Check every
+  // geometry input even for callers that mutate an imported glyph in place.
+  const signature=boundsFields.map(key=>item[key]);
+  const cached=boundsCache.get(item);
+  if(cached&&signature.every((value,i)=>Object.is(value,cached.signature[i])))
+    return cached.bounds?{...cached.bounds}:null;
+  const bounds=precisePathBounds(item.pathData,(x,y)=>glyphPointToWorld(item,x,y));
+  boundsCache.set(item,{signature,bounds});
+  // Callers own the returned bounds, not the cached record.
+  return bounds?{...bounds}:null;
 }
 
 /** Tight bounds of an SVG outline under an affine coordinate mapping. */
