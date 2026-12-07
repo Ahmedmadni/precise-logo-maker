@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createLettering, letteringSvg } from "../model";
-import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds } from "../morph";
+import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds } from "../morph";
 import { outlineNodes } from "../pathEditor";
 
 const glyph = {
@@ -40,5 +40,28 @@ describe("real vector glyph deformation", () => {
     const bounds = letteringGroupBounds(moved)!;
     expect(bounds.x + bounds.width / 2).toBeCloseTo(previous.x + previous.width / 2, 5);
     expect(bounds.y + bounds.height / 2).toBeCloseTo(previous.y + previous.height / 2, 5);
+  });
+});
+
+describe("scale-relative glyph bounds",()=>{
+  it("retains interior extrema of very small quadratic and cubic outlines",()=>{
+    const world=(x:number,y:number)=>({x:x*1e-12,y:y*1e-12});
+    const quadratic=precisePathBounds("M0 0 Q10 20 20 0",world)!;
+    const cubic=precisePathBounds("M0 0 C5 20 15 20 20 0",world)!;
+    expect(quadratic.height/1e-12).toBeCloseTo(10,10);
+    expect(cubic.height/1e-12).toBeCloseTo(15,10);
+  });
+  it("keeps dimensions invariant under translation at a large coordinate offset",()=>{
+    const path="M0 0 C5 20 15 20 20 0";
+    const base=precisePathBounds(path,(x,y)=>({x,y}))!;
+    const translated=precisePathBounds(path,(x,y)=>({x:x+1e12,y:y-1e12}))!;
+    expect(translated.width).toBeCloseTo(base.width,4);
+    expect(translated.height).toBeCloseTo(base.height,4);
+    expect(translated.y).toBe(-1e12);
+  });
+  it("includes a cubic extremum near its starting endpoint",()=>{
+    const bounds=precisePathBounds("M0 0 C1 -0.00001 2 1 3 2",(x,y)=>({x,y}))!;
+    expect(bounds.y).toBeLessThan(0);
+    expect(bounds.y).toBeCloseTo(-7.4999375e-11,15);
   });
 });
