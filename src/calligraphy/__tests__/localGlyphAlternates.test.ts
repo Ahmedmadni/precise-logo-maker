@@ -104,3 +104,9 @@ describe("local Arabic glyph alternatives from whole-word OpenType layouts", () 
     ])).toHaveLength(0);
   });
 });
+
+it("rejects invalid replacement paths and duplicate visual outlines",()=>{
+  const invalid=changeMiddle(original).map(g=>g.glyphIndex===1?{...g,pathData:"not a path"}:g);
+  const same=changeMiddle(original).map(g=>g.glyphIndex===1?{...g,pathData:original[1]!.pathData!}:g);
+  expect(findLocalGlyphAlternates("g1",original,[variant("salt",invalid),variant("ss01",same)])).toHaveLength(0);
+});
