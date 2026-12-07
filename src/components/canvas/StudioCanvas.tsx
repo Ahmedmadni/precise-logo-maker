@@ -194,7 +194,7 @@ export function StudioCanvas() {
   const [shiftDown, setShiftDown] = useState(false);
   const [measureStart, setMeasureStart] = useState<Point | null>(null);
   const dragRef = useRef<{ start: Point; source: VectorObject[]; ids: string[]; targets:Geometry[] } | null>(null);
-  const letterDragRef = useRef<{ id: string; start: Point; scope: "glyph" | "word"; groupId?: string } | null>(null);
+  const letterDragRef = useRef<{ id: string; start: Point; scope: "glyph" | "word"; groupId?: string; source: LetteringItem[] | undefined } | null>(null);
   const [letterOffset, setLetterOffset] = useState<Point | null>(null);
   const nodeDragRef = useRef<{ id: string; nodeId: number; startPath: string; lastClient: Point } | null>(null);
   const contourDragRef = useRef<{
@@ -217,7 +217,7 @@ export function StudioCanvas() {
   const offsetFrames=useRef<ReturnType<typeof createLatestFramePreview<Point>>|null>(null);
   useEffect(()=>{
     const handles=createLatestFrameComputation<GlyphHandlePreview>(value=>{
-      if(handleGesture.current?.source===useStudio.getState().doc.lettering)
+      if(handleGesture.current&&handleGesture.current.source===useStudio.getState().doc.lettering)
         useStudio.getState().setLetteringPreview(value.id,value.patch);
     });
     const offsets=createLatestFramePreview<Point>(setLetterOffset);
@@ -746,7 +746,7 @@ export function StudioCanvas() {
         // Live joining ribbons are edited through their endpoints and
         // inspector, never translated independently of attached glyphs.
         if (letter?.kind !== "bridge") {
-          letterDragRef.current = { id: letteringId, start: world, scope: letteringMoveScope,
+          letterDragRef.current = { id: letteringId, start: world, scope: letteringMoveScope, source: useStudio.getState().doc.lettering,
             ...(letter?.groupId ? { groupId: letter.groupId } : {}) };
           offsetFrames.current?.clear();
           setLetterOffset(pt(0, 0));
@@ -1134,12 +1134,13 @@ export function StudioCanvas() {
       return;
     }
     if (letterDragRef.current) {
-      const { id, scope, groupId, start } = letterDragRef.current;
+      const { id, scope, groupId, start, source } = letterDragRef.current;
       letterDragRef.current = null;
       const queued=offsetFrames.current?.finish();
       const end=e?toWorld(e.clientX,e.clientY):null;
       const offset=end?pt(end.x-start.x,end.y-start.y):queued??null;
       setLetterOffset(null);
+      if(source!==useStudio.getState().doc.lettering)return;
       if (offset && Math.hypot(offset.x, offset.y) * view.zoom > 7) {
         // A drag is not a repeat tap on the same stack.
         overlapTapRef.current = null;
