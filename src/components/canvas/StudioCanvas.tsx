@@ -263,14 +263,14 @@ export function StudioCanvas() {
   };
   const [dragOffset, setDragOffset] = useState<Point | null>(null);
   const [box, setBox] = useState<{ start: Point; end: Point } | null>(null);
-  type ObjectHandlePreview={objectId:string;handleId:string;geometry:Geometry};
+  type ObjectHandlePreview={objectId:string;handleId:string;geometry:Geometry;snap?:SnapResult|null};
   const [handleDrag, setHandleDrag] = useState<ObjectHandlePreview|null>(null);
   const objectHandleGesture=useRef<{object:VectorObject;handleId:string;lastClient:Point}|null>(null);
   const objectHandleFrames=useRef<ReturnType<typeof createLatestFrameComputation<ObjectHandlePreview>>|null>(null);
   type ObjectDragPreview={offset:Point|null;snap:SnapResult|null};
   const objectDragFrames=useRef<ReturnType<typeof createLatestFrameComputation<ObjectDragPreview>>|null>(null);
   useEffect(()=>{
-    const handles=createLatestFrameComputation<ObjectHandlePreview>(setHandleDrag);
+    const handles=createLatestFrameComputation<ObjectHandlePreview>(value=>{setHandleDrag(value);setSnap(value.snap??null);});
     const offsets=createLatestFrameComputation<ObjectDragPreview>(value=>{setDragOffset(value.offset);setSnap(value.snap);});
     objectHandleFrames.current=handles;objectDragFrames.current=offsets;
     return ()=>{handles.dispose();offsets.dispose();objectHandleFrames.current=null;objectDragFrames.current=null;};
@@ -913,11 +913,11 @@ export function StudioCanvas() {
       const state=useStudio.getState(),base=state.doc.objects.find(o=>o.id===gesture.object.id);
       if(base!==gesture.object||base.locked||!base.visible||state.selection.length!==1||state.selection[0]!==base.id||
         (base.guide&&(state.guideLayer.locked||state.guideLayer.hidden)))return null;
-      const {point:snapped}=resolveCursor(world);
+      const {point:snapped,snap}=resolveCursor(world);
       const target=shift||precision.angleLock?constrainHandle(base.geometry,gesture.handleId,snapped,{
         angleStep:precision.angleStep,lengthStep:precision.lengthStep
       }):snapped;
-      return {objectId:base.id,handleId:gesture.handleId,
+      return {objectId:base.id,handleId:gesture.handleId,snap,
         geometry:applyHandle(base.geometry,gesture.handleId,target,pathControlSelection?.objectId===base.id?pathControlSelection.mode:"free")};
     });
   };
