@@ -106,19 +106,29 @@ export function StudioCanvas() {
   const glyphLasso=useStudio(s=>s.glyphLassoActive);
   const glyphMultiIds=useStudio(s=>s.glyphMultiIds);
   const glyphMultiDrag=useRef<{source:LetteringItem[];ids:string[];start:Point}|null>(null);
-  const [glyphMultiPreview,setGlyphMultiPreview]=useState<{source:LetteringItem[];next:LetteringItem[]}|null>(null);
+  type GlyphGroupPreview={source:LetteringItem[];next:LetteringItem[]};
+  const [glyphMultiPreview,setGlyphMultiPreview]=useState<GlyphGroupPreview|null>(null);
+  const glyphGroupFrames=useRef<ReturnType<typeof createLatestFrameComputation<GlyphGroupPreview>>|null>(null);
   const nodeLassoId=useStudio(s=>s.nodeLassoTargetId);
   const nodeSelection=useStudio(s=>s.pathNodeSelection);
   const nodeTarget=lassoEnabled&&nodeLassoId&&selection.length===1&&selection[0]===nodeLassoId?doc.objects.find(o=>o.id===nodeLassoId&&!o.locked&&o.visible&&!o.guide&&o.geometry.kind==="path"&&!o.geometry.holes?.length):undefined;
   const nodePath=nodeTarget?.geometry.kind==="path"?nodeTarget.geometry:null;
   const selectedAnchors=nodeSelection&&nodeSelection.objectId===nodeTarget?.id&&nodeSelection.geometry===nodePath?nodeSelection.indices:[];
   const groupDrag=useRef<{id:string;source:PathGeometry;indices:number[];start:Point}|null>(null);
-  const [groupPreview,setGroupPreview]=useState<{id:string;source:PathGeometry;next:PathGeometry}|null>(null);
+  type NodeGroupPreview={id:string;source:PathGeometry;next:PathGeometry};
+  const [groupPreview,setGroupPreview]=useState<NodeGroupPreview|null>(null);
+  const nodeGroupFrames=useRef<ReturnType<typeof createLatestFrameComputation<NodeGroupPreview>>|null>(null);
+  useEffect(()=>{
+    const glyphs=createLatestFrameComputation<GlyphGroupPreview>(setGlyphMultiPreview);
+    const nodes=createLatestFrameComputation<NodeGroupPreview>(setGroupPreview);
+    glyphGroupFrames.current=glyphs;nodeGroupFrames.current=nodes;
+    return ()=>{glyphs.dispose();nodes.dispose();glyphGroupFrames.current=null;nodeGroupFrames.current=null;};
+  },[]);
   const [lassoMode,setLassoMode]=useState<LassoMode>("replace");
   const [lassoTrail,setLassoTrail]=useState<Point[]>([]);
   const [lassoNotice,setLassoNotice]=useState("");
   const lassoDrag=useRef<{points:Point[];mode:LassoMode}|null>(null);
-  useEffect(()=>{lassoDrag.current=null;groupDrag.current=null;glyphMultiDrag.current=null;setGlyphMultiPreview(null);setGroupPreview(null);setLassoTrail([]);setLassoNotice("");},[lassoEnabled,nodeLassoId,glyphLasso]);
+  useEffect(()=>{lassoDrag.current=null;groupDrag.current=null;glyphMultiDrag.current=null;glyphGroupFrames.current?.clear();nodeGroupFrames.current?.clear();setGlyphMultiPreview(null);setGroupPreview(null);setLassoTrail([]);setLassoNotice("");},[lassoEnabled,nodeLassoId,glyphLasso]);
   const knifeTargetId=useStudio(s=>s.knifeTargetId);
   const knifeTarget=tool==="select"&&selection.length===1&&selection[0]===knifeTargetId&&!doc.objects.find(o=>o.id===knifeTargetId)?.guide
     ?doc.objects.find(o=>o.id===knifeTargetId&&o.visible&&!o.locked&&o.cellKey===undefined&&(o.geometry.kind==="circle"||(o.geometry.kind==="path"&&o.geometry.closed))):undefined;
@@ -253,11 +263,18 @@ export function StudioCanvas() {
   };
   const [dragOffset, setDragOffset] = useState<Point | null>(null);
   const [box, setBox] = useState<{ start: Point; end: Point } | null>(null);
-  const [handleDrag, setHandleDrag] = useState<{
-    objectId: string;
-    handleId: string;
-    geometry: Geometry;
-  } | null>(null);
+  type ObjectHandlePreview={objectId:string;handleId:string;geometry:Geometry};
+  const [handleDrag, setHandleDrag] = useState<ObjectHandlePreview|null>(null);
+  const objectHandleGesture=useRef<{object:VectorObject;handleId:string;lastClient:Point}|null>(null);
+  const objectHandleFrames=useRef<ReturnType<typeof createLatestFrameComputation<ObjectHandlePreview>>|null>(null);
+  type ObjectDragPreview={offset:Point|null;snap:SnapResult|null};
+  const objectDragFrames=useRef<ReturnType<typeof createLatestFrameComputation<ObjectDragPreview>>|null>(null);
+  useEffect(()=>{
+    const handles=createLatestFrameComputation<ObjectHandlePreview>(setHandleDrag);
+    const offsets=createLatestFrameComputation<ObjectDragPreview>(value=>{setDragOffset(value.offset);setSnap(value.snap);});
+    objectHandleFrames.current=handles;objectDragFrames.current=offsets;
+    return ()=>{handles.dispose();offsets.dispose();objectHandleFrames.current=null;objectDragFrames.current=null;};
+  },[]);
 
   const panRef = useRef<{ x: number; y: number } | null>(null);
   // Multi-touch (Android/tablet): two fingers pinch-zoom and pan together.
@@ -495,6 +512,8 @@ export function StudioCanvas() {
     setDragOffset(null);
     setBox(null);
     lassoDrag.current=null;groupDrag.current=null;glyphMultiDrag.current=null;setGlyphMultiPreview(null);setGroupPreview(null);setLassoTrail([]);setLassoNotice("");
+    objectHandleGesture.current=null;objectHandleFrames.current?.clear();objectDragFrames.current?.clear();
+    glyphGroupFrames.current?.clear();nodeGroupFrames.current?.clear();
     setHandleDrag(null);
     knifeDrag.current=null;setKnifeLine(null);setKnifeProposal(null);setKnifeNotice("");
     penActiveRef.current = false;
@@ -580,12 +599,14 @@ export function StudioCanvas() {
         if(source&&id&&glyphMultiIds.includes(id)){
           const check=groupMoveIds(source,glyphMultiIds);
           if(!check.ok){setLassoNotice(check.reason==="bridge"?"حدد طرفي الوصلة معًا قبل التحريك.":"أعد تحديد الحروف.");return;}
+          glyphGroupFrames.current?.clear();
           glyphMultiDrag.current={source,ids:[...glyphMultiIds],start:world};
           setGlyphMultiPreview({source,next:source});return;
         }
       }
       if(nodeLassoId&&!nodePath){setLassoNotice("حدد مسارًا صالحًا لتحرير النقاط.");return;}
       if(nodeTarget&&nodePath&&!e.shiftKey&&!e.altKey&&selectedAnchors.some(i=>nodePath.points[i]&&dist(nodePath.points[i]!,world)*view.zoom<=10)){
+        nodeGroupFrames.current?.clear();
         groupDrag.current={id:nodeTarget.id,source:nodePath,indices:[...selectedAnchors],start:world};
         setGroupPreview({id:nodeTarget.id,source:nodePath,next:nodePath});return;
       }
@@ -762,6 +783,8 @@ export function StudioCanvas() {
           const edge=pathControlSelection?.objectId===target.id?pathControlSelection.edge:undefined;
           const h = pickHandle(target.geometry, world, HANDLE_PIXELS / view.zoom,edge);
           if (h) {
+            objectHandleFrames.current?.clear();
+            objectHandleGesture.current={object:target,handleId:h.id,lastClient:pt(e.clientX,e.clientY)};
             setHandleDrag({
               objectId: target.id,
               handleId: h.id,
@@ -780,6 +803,7 @@ export function StudioCanvas() {
         if(!state.selection.includes(hit))return;
         const ids=[...state.selection],selected=new Set(ids);
         dragRef.current = { start:world,source:state.doc.objects,ids,targets:state.doc.objects.filter(o=>o.visible&&!selected.has(o.id)&&!(o.guide&&state.guideLayer.hidden)).map(o=>o.geometry) };
+        objectDragFrames.current?.clear();
         setDragOffset(pt(0, 0));
         return;
       }
@@ -881,6 +905,22 @@ export function StudioCanvas() {
     }
   };
 
+  const queueObjectHandlePosition=(client:Point,world:Point,shift:boolean)=>{
+    const gesture=objectHandleGesture.current;
+    if(!gesture||!hasNewOutlinePointer(gesture.lastClient,client))return;
+    gesture.lastClient=client;
+    objectHandleFrames.current?.enqueue(()=>{
+      const state=useStudio.getState(),base=state.doc.objects.find(o=>o.id===gesture.object.id);
+      if(base!==gesture.object||base.locked||!base.visible||state.selection.length!==1||state.selection[0]!==base.id||
+        (base.guide&&(state.guideLayer.locked||state.guideLayer.hidden)))return null;
+      const {point:snapped}=resolveCursor(world);
+      const target=shift||precision.angleLock?constrainHandle(base.geometry,gesture.handleId,snapped,{
+        angleStep:precision.angleStep,lengthStep:precision.lengthStep
+      }):snapped;
+      return {objectId:base.id,handleId:gesture.handleId,
+        geometry:applyHandle(base.geometry,gesture.handleId,target,pathControlSelection?.objectId===base.id?pathControlSelection.mode:"free")};
+    });
+  };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pointersRef.current.has(e.pointerId)) {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -904,15 +944,19 @@ export function StudioCanvas() {
     const world = toWorld(e.clientX, e.clientY);
     if(glyphMultiDrag.current){
       const drag=glyphMultiDrag.current;
-      if(doc.lettering===drag.source){
+      glyphGroupFrames.current?.enqueue(()=>{
+        if(glyphMultiDrag.current!==drag||useStudio.getState().doc.lettering!==drag.source)return null;
         const next=translateGlyphSelection(drag.source,drag.ids,world.x-drag.start.x,world.y-drag.start.y);
-        setGlyphMultiPreview({source:drag.source,next:next??drag.source});
-      }
+        return {source:drag.source,next:next??drag.source};
+      });
       return;
     }
     if(groupDrag.current){
       const drag=groupDrag.current;
-      if(nodePath===drag.source)setGroupPreview({id:drag.id,source:drag.source,next:nudgePathNodes(drag.source,drag.indices,world.x-drag.start.x,world.y-drag.start.y)});
+      nodeGroupFrames.current?.enqueue(()=>{
+        if(groupDrag.current!==drag||useStudio.getState().doc.objects.find(o=>o.id===drag.id)?.geometry!==drag.source)return null;
+        return {id:drag.id,source:drag.source,next:nudgePathNodes(drag.source,drag.indices,world.x-drag.start.x,world.y-drag.start.y)};
+      });
       return;
     }
     if(lassoDrag.current){
@@ -977,9 +1021,11 @@ export function StudioCanvas() {
 
     if(dragRef.current){
       const drag=dragRef.current;
-      if(doc.objects!==drag.source){setDragOffset(null);return;}
-      const movement=dragMovement(drag,world,e.altKey);
-      setDragOffset(movement.offset);setSnap(movement.snap);
+      const free=e.altKey;
+      objectDragFrames.current?.enqueue(()=>{
+        if(dragRef.current!==drag||useStudio.getState().doc.objects!==drag.source)return {offset:null,snap:null};
+        return dragMovement(drag,world,free);
+      });
       return;
     }
     // The cell brush works off raw grid arithmetic — no snapping pass needed.
@@ -997,6 +1043,7 @@ export function StudioCanvas() {
       return;
     }
 
+    if(objectHandleGesture.current){queueObjectHandlePosition(pt(e.clientX,e.clientY),world,e.shiftKey);return;}
     const { point: snapped, snap: s } = resolveCursor(world);
     const anchor = draft?.points[draft.points.length - 1] ?? measureStart ?? null;
     const point = applyPrecision(anchor, snapped, e.shiftKey);
@@ -1004,26 +1051,6 @@ export function StudioCanvas() {
     setSnap(tool === "pen" ? null : s);
     setHoverWorld(raw ? world : point);
     setCursor(raw ? world : point);
-
-    if (handleDrag) {
-      const base = doc.objects.find((o) => o.id === handleDrag.objectId);
-      if (base) {
-        // Handles ride the smart-snap result; Shift (or a permanent angle lock)
-        // additionally pins the angle / radius to the precision steps.
-        const locked = e.shiftKey || precision.angleLock;
-        const target = locked
-          ? constrainHandle(base.geometry, handleDrag.handleId, snapped, {
-              angleStep: precision.angleStep,
-              lengthStep: precision.lengthStep,
-            })
-          : snapped;
-        setHandleDrag({
-          ...handleDrag,
-          geometry: applyHandle(base.geometry, handleDrag.handleId, target,pathControlSelection?.objectId===base.id?pathControlSelection.mode:"free"),
-        });
-      }
-      return;
-    }
 
     if (box) setBox({ ...box, end: world });
   };
@@ -1051,7 +1078,7 @@ export function StudioCanvas() {
     activePointerTypeRef.current = null;
     panRef.current = null;
     if(glyphMultiDrag.current){
-      const drag=glyphMultiDrag.current;glyphMultiDrag.current=null;setGlyphMultiPreview(null);
+      const drag=glyphMultiDrag.current;glyphMultiDrag.current=null;glyphGroupFrames.current?.clear();setGlyphMultiPreview(null);
       if(!e)return;
       const end=toWorld(e.clientX,e.clientY);
       if(dist(end,drag.start)*view.zoom<1)return;
@@ -1060,7 +1087,7 @@ export function StudioCanvas() {
       return;
     }
     if(groupDrag.current){
-      const drag=groupDrag.current;groupDrag.current=null;setGroupPreview(null);
+      const drag=groupDrag.current;groupDrag.current=null;nodeGroupFrames.current?.clear();setGroupPreview(null);
       if(!e)return;
       const end=toWorld(e.clientX,e.clientY);
       if(dist(end,drag.start)*view.zoom<1)return;
@@ -1210,17 +1237,22 @@ export function StudioCanvas() {
       setPen(null);
       return;
     }
-    if (handleDrag) {
-      const base = doc.objects.find((o) => o.id === handleDrag.objectId);
-      if (base && base.geometry !== handleDrag.geometry) {
-        setGeometry(handleDrag.objectId, handleDrag.geometry, "Edit handle");
-      }
-      setHandleDrag(null);
+    if (objectHandleGesture.current) {
+      const gesture=objectHandleGesture.current;
+      if(e)queueObjectHandlePosition(pt(e.clientX,e.clientY),toWorld(e.clientX,e.clientY),e.shiftKey);
+      const latest=objectHandleFrames.current?.finish();
+      objectHandleGesture.current=null;setHandleDrag(null);
+      const state=useStudio.getState(),base=state.doc.objects.find(o=>o.id===gesture.object.id);
+      if(latest&&base===gesture.object&&!base.locked&&base.visible&&state.selection.length===1&&state.selection[0]===base.id&&
+        !(base.guide&&(state.guideLayer.locked||state.guideLayer.hidden))&&base.geometry!==latest.geometry)
+        setGeometry(base.id,latest.geometry,"Edit handle");
+      setSnap(null);
       return;
     }
     if(dragRef.current){
       const drag=dragRef.current;
       dragRef.current=null;
+      objectDragFrames.current?.clear();
       setDragOffset(null);
       const state=useStudio.getState();
       if(!e||state.doc.objects!==drag.source||JSON.stringify(state.selection)!==JSON.stringify(drag.ids))return;
@@ -1231,10 +1263,11 @@ export function StudioCanvas() {
       return;
     }
     if (box) {
-      const minX = Math.min(box.start.x, box.end.x);
-      const maxX = Math.max(box.start.x, box.end.x);
-      const minY = Math.min(box.start.y, box.end.y);
-      const maxY = Math.max(box.start.y, box.end.y);
+      const end=e?toWorld(e.clientX,e.clientY):box.end;
+      const minX = Math.min(box.start.x, end.x);
+      const maxX = Math.max(box.start.x, end.x);
+      const minY = Math.min(box.start.y, end.y);
+      const maxY = Math.max(box.start.y, end.y);
       if (Math.abs(maxX - minX) > 2 || Math.abs(maxY - minY) > 2) {
         const ids = doc.objects
           .filter((o) => {
