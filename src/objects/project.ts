@@ -300,8 +300,13 @@ export const loadLargeAutosave = async (): Promise<SavedSnapshot | null> => {
     try {
       const tx = db.transaction(DB_STORE, "readonly");
       const request = tx.objectStore(DB_STORE).get(AUTOSAVE_KEY);
-      request.onsuccess = () => resolve(parsedSnapshot(typeof request.result === "string" ? request.result : null));
+      // A successful request is not proof that its transaction completed.
+      // Do not restore a snapshot from a transaction that subsequently aborts.
+      let raw: string | null = null;
+      request.onsuccess = () => { raw = typeof request.result === "string" ? request.result : null; };
+      tx.oncomplete = () => resolve(parsedSnapshot(raw));
       request.onerror = () => resolve(null);
+      tx.onerror = () => resolve(null);
       tx.onabort = () => resolve(null);
     } catch { resolve(null); }
   });
