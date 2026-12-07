@@ -221,3 +221,29 @@ describe("final outline pointer position",()=>{
     expect(published).toEqual([15]);
   });
 });
+
+describe("frame-batched glyph handle and body movement",()=>{
+  it("keeps the final absolute handle patch when release occurs before repaint",()=>{
+    const frames=fakeClock(),published:{id:string;patch:{rotation:number}}[]=[];
+    const preview=createLatestFrameComputation<{id:string;patch:{rotation:number}}>(p=>published.push(p),frames.clock);
+    const queue=(rotation:number)=>preview.enqueue(()=>({id:"glyph",patch:{rotation}}));
+    for(let i=0;i<90;i++)queue(i);
+    frames.tick();
+    expect(published).toEqual([{id:"glyph",patch:{rotation:89}}]);
+    queue(92);
+    expect(preview.finish()).toEqual({id:"glyph",patch:{rotation:92}});
+    frames.tick();
+    expect(published).toHaveLength(1);
+  });
+  it("coalesces body offsets and invalidates any pending frame when a gesture ends",()=>{
+    const frames=fakeClock(),published:{x:number;y:number}[]=[];
+    const preview=createLatestFramePreview<{x:number;y:number}>(p=>published.push(p),frames.clock);
+    for(let i=0;i<100;i++)preview.enqueue({x:i,y:-i});
+    expect(frames.scheduled.size).toBe(1);
+    expect(preview.finish()).toEqual({x:99,y:-99});
+    frames.tick();
+    expect(published).toEqual([]);
+    preview.enqueue({x:1,y:2});preview.clear();
+    expect(preview.finish()).toBeNull();
+  });
+});
