@@ -29,9 +29,17 @@ describe("local autosave quota and write failures",()=>{
   it("keeps the drawing and original timestamp when the reference exceeds quota",()=>{
     const {setItem}=storage(autosavePayload(doc,stamp,true).length);
     expect(saveAutosave(withReference,autosavePayload(withReference,stamp),stamp)).toBe("drawing-only");
-    expect(setItem).toHaveBeenCalledTimes(2);
+    expect(setItem).toHaveBeenCalledTimes(3);
     expect(readLocalSnapshot()).toEqual({document:doc,savedAt:stamp,partial:true});
     expect(withReference.reference).not.toBeNull();
+  });
+  it("preserves the reference image after a transient full-write failure",()=>{
+    const {setItem}=storage(Infinity,true);
+    const payload=autosavePayload(withReference,stamp);
+    expect(saveAutosave(withReference,payload,stamp)).toBe("full");
+    expect(setItem).toHaveBeenCalledTimes(2);
+    expect(setItem).toHaveBeenNthCalledWith(2,AUTOSAVE_KEY,payload);
+    expect(readLocalSnapshot()).toEqual({document:withReference,savedAt:stamp,partial:false});
   });
   it("reports a complete save when a transient failure is retried without any reference",()=>{
     const {setItem}=storage(Infinity,true);
