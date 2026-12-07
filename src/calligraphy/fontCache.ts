@@ -3,7 +3,7 @@
  * remove a replacement cache entry for the same key. */
 export function createFontCache<T>(limit=5){
   const cache=new Map<string,Promise<T>>();
-  const capacity=Math.max(1,Math.floor(limit));
+  const capacity=Number.isFinite(limit)?Math.max(1,Math.min(32,Math.floor(limit))):5;
   return {
     get(key:string,load:()=>Promise<T>):Promise<T>{
       const existing=cache.get(key);
