@@ -3,6 +3,7 @@ import {trimUndo,jumpHistory} from "./historyBudget";
 import {canHitObject} from "../editor/objectHitTest";
 import type { ControlLinkMode } from "../calligraphy/handleCoupling";
 import type { LetteringItem } from "../calligraphy/model";
+import { applyLetteringPatch } from "../calligraphy/letteringPatch";
 import {
   combineGlyphLibrary, makeGlyphLibraryEntry, makeStandaloneLibraryGlyph,
   canReplaceWithLibraryEntry, type GlyphLibraryEntry,
@@ -535,7 +536,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (!changed) return;
       commit("Adjust Arabic glyph", (doc) => ({
         ...doc,
-        lettering: relayoutHarakat(doc.lettering ?? [], (doc.lettering ?? []).map((entry) => entry.id === preview.id ? { ...entry, ...preview.patch, ...(entry.kind === "haraka" && (preview.patch.x !== undefined || preview.patch.y !== undefined) ? { anchorMode: "manual" as const } : {}) } : entry)),
+        lettering: applyLetteringPatch(doc.lettering ?? [], preview.id, preview.patch),
       }));
     },
     editGlyphNodes: false,
