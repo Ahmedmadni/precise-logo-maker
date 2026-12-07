@@ -28,7 +28,7 @@ import { edgeFieldFromImage, snapToEdge, type EdgeField } from "../../core/traci
 import { cleanStroke } from "../../core/tracing/simplify";
 import { appendBrushSamples, brushPressure, buildBrushStroke, type BrushSample } from "../../core/tracing/vectorBrush";
 import { vectorBrushPreviewOutline } from "../../core/tracing/brushPreview";
-import { createBrushPreviewScheduler, createLatestFrameComputation, hasNewOutlinePointer, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
+import { createBrushPreviewScheduler, createLatestFrameComputation, createLatestFramePreview, hasNewOutlinePointer, type BrushPreviewScheduler } from "../../core/tracing/brushPreviewScheduler";
 import {appendPenPoint} from "../../core/tracing/penTrace";
 import {hitObject} from "../../editor/objectHitTest";
 import { geometryToPathData } from "../../objects/render";
@@ -194,7 +194,7 @@ export function StudioCanvas() {
   const [shiftDown, setShiftDown] = useState(false);
   const [measureStart, setMeasureStart] = useState<Point | null>(null);
   const dragRef = useRef<{ start: Point; source: VectorObject[]; ids: string[]; targets:Geometry[] } | null>(null);
-  const letterDragRef = useRef<{ id: string; start: Point; scope: "glyph" | "word"; groupId?: string } | null>(null);
+  const letterDragRef = useRef<{ id: string; start: Point; scope: "glyph" | "word"; groupId?: string; source: LetteringItem[] | undefined } | null>(null);
   const [letterOffset, setLetterOffset] = useState<Point | null>(null);
   const nodeDragRef = useRef<{ id: string; nodeId: number; startPath: string; lastClient: Point } | null>(null);
   const contourDragRef = useRef<{
@@ -211,6 +211,23 @@ export function StudioCanvas() {
     id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation"; side: number;
     value: number; dimension: number; rotation: number; pivot: Point;
   } | null>(null);
+  type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
+  const handleGesture=useRef<{lastClient:Point;source:LetteringItem[]|undefined}|null>(null);
+  const handleFrames=useRef<ReturnType<typeof createLatestFrameComputation<GlyphHandlePreview>>|null>(null);
+  const offsetFrames=useRef<ReturnType<typeof createLatestFramePreview<Point>>|null>(null);
+  useEffect(()=>{
+    const handles=createLatestFrameComputation<GlyphHandlePreview>(value=>{
+      if(handleGesture.current&&handleGesture.current.source===useStudio.getState().doc.lettering)
+        useStudio.getState().setLetteringPreview(value.id,value.patch);
+    });
+    const offsets=createLatestFramePreview<Point>(setLetterOffset);
+    handleFrames.current=handles;offsetFrames.current=offsets;
+    return ()=>{handles.dispose();offsets.dispose();handleFrames.current=null;offsetFrames.current=null;};
+  },[]);
+  const beginHandleGesture=(client:Point)=>{
+    handleFrames.current?.clear();
+    handleGesture.current={lastClient:client,source:useStudio.getState().doc.lettering};
+  };
   const [nodePreview, setNodePreview] = useState<{ id: string; path: string } | null>(null);
   const nodePreviewFrames = useRef<ReturnType<typeof createLatestFrameComputation<{ id: string; path: string }>> | null>(null);
   useEffect(() => {
@@ -472,6 +489,7 @@ export function StudioCanvas() {
     scaleDragRef.current = null;
     useStudio.setState({ letteringPreview: null });
     nodePreviewFrames.current?.clear();
+    handleFrames.current?.clear();handleGesture.current=null;offsetFrames.current?.clear();
     setNodePreview(null);
     setLetterOffset(null);
     setDragOffset(null);
@@ -654,6 +672,7 @@ export function StudioCanvas() {
           ribbonDragRef.current = {
             id: selectedBridge.id, handle: handleId, original: { ...selectedBridge.ribbon }, geometry,
           };
+          beginHandleGesture(pt(e.clientX,e.clientY));
           setOverlapIds([]);
           return;
         }
@@ -676,6 +695,7 @@ export function StudioCanvas() {
       const side = clickedJoin?.getAttribute("data-join-side");
       if (outline?.kind === "outline" && (side === "entry" || side === "exit")) {
         joinDragRef.current = { id: outline.id, side };
+        beginHandleGesture(pt(e.clientX,e.clientY));
         return;
       }
       const resizeNode = !editGlyphNodes && !editGlyphContours && !editJoinAnchors
@@ -693,6 +713,7 @@ export function StudioCanvas() {
           scaleDragRef.current = { id: glyph.id, start: world, axis: marker.axis,
             side: marker.side, value: marker.axis === "rotation" ? glyph.rotation : currentScale,
             dimension, rotation: glyph.rotation, pivot: { x: glyph.x, y: glyph.y } };
+          beginHandleGesture(pt(e.clientX,e.clientY));
           return;
         }
       }
@@ -725,8 +746,9 @@ export function StudioCanvas() {
         // Live joining ribbons are edited through their endpoints and
         // inspector, never translated independently of attached glyphs.
         if (letter?.kind !== "bridge") {
-          letterDragRef.current = { id: letteringId, start: world, scope: letteringMoveScope,
+          letterDragRef.current = { id: letteringId, start: world, scope: letteringMoveScope, source: useStudio.getState().doc.lettering,
             ...(letter?.groupId ? { groupId: letter.groupId } : {}) };
+          offsetFrames.current?.clear();
           setLetterOffset(pt(0, 0));
         }
         return;
@@ -811,6 +833,54 @@ export function StudioCanvas() {
     });
   };
 
+  // Absolute handles use the newest input only. A tap is not an edit;
+  // a physical release may supply a position absent from move events.
+  const queueGlyphHandlePosition=(client:Point,world:Point)=>{
+    const gesture=handleGesture.current;
+    if(!gesture||!hasNewOutlinePointer(gesture.lastClient,client)||
+      gesture.source!==useStudio.getState().doc.lettering)return;
+    gesture.lastClient=client;
+    const ribbon=ribbonDragRef.current,join=joinDragRef.current,scale=scaleDragRef.current;
+    handleFrames.current?.enqueue(()=>{
+      if(gesture.source!==useStudio.getState().doc.lettering)return null;
+      if(ribbon){
+        const patch=ribbonHandleDragPatch(ribbon.original,ribbon.geometry,ribbon.handle,world);
+        return patch?{id:ribbon.id,patch:{ribbon:{...ribbon.original,...patch}}}:null;
+      }
+      if(join){
+        const item=gesture.source?.find(entry=>entry.id===join.id);
+        const local=item?positionJoinAnchor(item,world.x,world.y):null;
+        return item&&local?{id:join.id,patch:{joinAnchors:{...item.joinAnchors,[join.side]:local}}}:null;
+      }
+      if(scale){
+        const dx=world.x-scale.start.x,dy=world.y-scale.start.y;
+        if(scale.axis==="rotation"){
+          const a0=Math.atan2(scale.start.y-scale.pivot.y,scale.start.x-scale.pivot.x);
+          const a1=Math.atan2(world.y-scale.pivot.y,world.x-scale.pivot.x);
+          const delta=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0))*180/Math.PI;
+          return {id:scale.id,patch:{rotation:Math.max(-180,Math.min(180,scale.value+delta))}};
+        }
+        const theta=scale.rotation*Math.PI/180;
+        const displacement=scale.axis==="scaleX"
+          ?dx*Math.cos(theta)+dy*Math.sin(theta):-dx*Math.sin(theta)+dy*Math.cos(theta);
+        const factor=1+scale.side*displacement/scale.dimension;
+        return {id:scale.id,patch:{[scale.axis]:Math.max(0.35,Math.min(4,scale.value*factor))}};
+      }
+      return null;
+    });
+  };
+  const finishGlyphHandle=()=>{
+    const gesture=handleGesture.current;
+    const latest=handleFrames.current?.finish();
+    handleGesture.current=null;
+    if(latest&&gesture&&gesture.source===useStudio.getState().doc.lettering){
+      setLetteringPreview(latest.id,latest.patch);
+      commitLetteringPreview();
+    }else{
+      useStudio.setState({letteringPreview:null});
+    }
+  };
+
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (pointersRef.current.has(e.pointerId)) {
       pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -864,40 +934,8 @@ export function StudioCanvas() {
       queueOutlinePosition(pt(e.clientX,e.clientY),world);
       return;
     }
-    if (ribbonDragRef.current) {
-      const dragging = ribbonDragRef.current;
-      const patch = ribbonHandleDragPatch(dragging.original, dragging.geometry, dragging.handle, world);
-      if (patch) setLetteringPreview(dragging.id, { ribbon: { ...dragging.original, ...patch } });
-      return;
-    }
-    if (joinDragRef.current) {
-      const dragging = joinDragRef.current;
-      const item = (doc.lettering ?? []).find((entry) => entry.id === dragging.id);
-      if (item) {
-        const local = positionJoinAnchor(item, world.x, world.y);
-        if (local) setLetteringPreview(dragging.id, {
-          joinAnchors: { ...item.joinAnchors, [dragging.side]: local },
-        });
-      }
-      return;
-    }
-    if (scaleDragRef.current) {
-      const dragging = scaleDragRef.current;
-      const dx = world.x - dragging.start.x;
-      const dy = world.y - dragging.start.y;
-      if (dragging.axis === "rotation") {
-        const a0 = Math.atan2(dragging.start.y - dragging.pivot.y, dragging.start.x - dragging.pivot.x);
-        const a1 = Math.atan2(world.y - dragging.pivot.y, world.x - dragging.pivot.x);
-        const delta = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * 180 / Math.PI;
-        setLetteringPreview(dragging.id, { rotation: Math.max(-180, Math.min(180, dragging.value + delta)) });
-      } else {
-        const theta = dragging.rotation * Math.PI / 180;
-        const displacement = dragging.axis === "scaleX"
-          ? dx * Math.cos(theta) + dy * Math.sin(theta)
-          : -dx * Math.sin(theta) + dy * Math.cos(theta);
-        const factor = 1 + dragging.side * displacement / dragging.dimension;
-        setLetteringPreview(dragging.id, { [dragging.axis]: Math.max(0.35, Math.min(4, dragging.value * factor)) });
-      }
+    if (ribbonDragRef.current || joinDragRef.current || scaleDragRef.current) {
+      queueGlyphHandlePosition(pt(e.clientX,e.clientY),world);
       return;
     }
     if (nodeDragRef.current) {
@@ -905,7 +943,7 @@ export function StudioCanvas() {
       return;
     }
     if (letterDragRef.current) {
-      setLetterOffset(pt(world.x - letterDragRef.current.start.x, world.y - letterDragRef.current.start.y));
+      offsetFrames.current?.enqueue(pt(world.x - letterDragRef.current.start.x, world.y - letterDragRef.current.start.y));
       return;
     }
 
@@ -1081,19 +1119,10 @@ export function StudioCanvas() {
       finishNodePreview(id, original);
       return;
     }
-    if (ribbonDragRef.current) {
-      ribbonDragRef.current = null;
-      commitLetteringPreview();
-      return;
-    }
-    if (joinDragRef.current) {
-      joinDragRef.current = null;
-      commitLetteringPreview();
-      return;
-    }
-    if (scaleDragRef.current) {
-      scaleDragRef.current = null;
-      commitLetteringPreview();
+    if (ribbonDragRef.current || joinDragRef.current || scaleDragRef.current) {
+      if(e)queueGlyphHandlePosition(pt(e.clientX,e.clientY),toWorld(e.clientX,e.clientY));
+      finishGlyphHandle();
+      ribbonDragRef.current=null;joinDragRef.current=null;scaleDragRef.current=null;
       return;
     }
     if (nodeDragRef.current) {
@@ -1105,10 +1134,13 @@ export function StudioCanvas() {
       return;
     }
     if (letterDragRef.current) {
-      const { id, scope, groupId } = letterDragRef.current;
+      const { id, scope, groupId, start, source } = letterDragRef.current;
       letterDragRef.current = null;
-      const offset = letterOffset;
+      const queued=offsetFrames.current?.finish();
+      const end=e?toWorld(e.clientX,e.clientY):null;
+      const offset=end?pt(end.x-start.x,end.y-start.y):queued??null;
       setLetterOffset(null);
+      if(source!==useStudio.getState().doc.lettering)return;
       if (offset && Math.hypot(offset.x, offset.y) * view.zoom > 7) {
         // A drag is not a repeat tap on the same stack.
         overlapTapRef.current = null;
