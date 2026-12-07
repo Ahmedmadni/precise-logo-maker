@@ -11,6 +11,21 @@ interface LetteringGlyphProps {
   allItems?: LetteringItem[];
 }
 
+// Canvas snapshots are immutable. Index each array once rather than
+// scanning the whole document twice for every memoized ribbon.
+// The weak key releases the index when that snapshot leaves the UI/history.
+const outlineIndexes = new WeakMap<LetteringItem[],Map<string,LetteringItem>>();
+function findOutline(items:LetteringItem[]|undefined,id:string):LetteringItem|undefined{
+  if(!items)return undefined;
+  let index=outlineIndexes.get(items);
+  if(!index){
+    index=new Map();
+    for(const item of items)if(item.kind==="outline"&&!index.has(item.id))index.set(item.id,item);
+    outlineIndexes.set(items,index);
+  }
+  return index.get(id);
+}
+
 /** Only a bridge’s two outline endpoints affect its rendered geometry.
  * Store updates replace changed items, so reference equality also covers
  * live node previews, transformations and join-anchor edits. */
@@ -19,10 +34,8 @@ export function sameLetteringGlyphProps(prev: LetteringGlyphProps, next: Letteri
       prev.offset !== next.offset || prev.overridePath !== next.overridePath) return false;
   const ribbon = next.item.kind === "bridge" ? next.item.ribbon : undefined;
   if (!ribbon || prev.allItems === next.allItems) return true;
-  const find = (items: LetteringItem[] | undefined, id: string) =>
-    items?.find(item => item.id === id && item.kind === "outline");
-  return find(prev.allItems, ribbon.sourceGlyphId) === find(next.allItems, ribbon.sourceGlyphId) &&
-    find(prev.allItems, ribbon.targetGlyphId) === find(next.allItems, ribbon.targetGlyphId);
+  return findOutline(prev.allItems, ribbon.sourceGlyphId) === findOutline(next.allItems, ribbon.sourceGlyphId) &&
+    findOutline(prev.allItems, ribbon.targetGlyphId) === findOutline(next.allItems, ribbon.targetGlyphId);
 }
 
 export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, offset, overridePath, allItems }: LetteringGlyphProps) {
