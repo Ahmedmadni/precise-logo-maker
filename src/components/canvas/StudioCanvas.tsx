@@ -34,6 +34,7 @@ import {hitObject} from "../../editor/objectHitTest";
 import { geometryToPathData } from "../../objects/render";
 import {lassoHits,combineLassoSelection,lassoNodeIndices,combineNodeSelection,type LassoMode} from "../../editor/lassoSelection";
 import { createLettering, type LetteringItem } from "../../calligraphy/model";
+import { applyLetteringPatch } from "../../calligraphy/letteringPatch";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
 import {preciseGlyphBounds} from "../../calligraphy/morph";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
@@ -1299,15 +1300,17 @@ export function StudioCanvas() {
   const renderedLettering=useMemo(()=>{
     const items=sourceLettering??[];
     if(!letteringPreview&&!letterOffset&&!nodePreview)return items;
-    const byId=new Map(items.map(item=>[item.id,item]));
+    const patched=letteringPreview?applyLetteringPatch(items,letteringPreview.id,letteringPreview.patch):items;
+    const resolved=nodePreview?applyLetteringPatch(patched,nodePreview.id,{pathData:nodePreview.path}):patched;
+    if(!letterOffset)return resolved;
+    const byId=new Map(resolved.map(item=>[item.id,item]));
     const dragging=draggedId?byId.get(draggedId):undefined;
     const wordDrag=dragScope==="word"&&!!dragging?.groupId;
-    return items.map(item=>{
-      let next=letteringPreview?.id===item.id?{...item,...letteringPreview.patch}:item;
+    return resolved.map(item=>{
+      let next=item;
       const owner=item.kind==="haraka"&&item.attachedToGlyphId?byId.get(item.attachedToGlyphId):undefined;
       const moving=item.id===draggedId||wordDrag&&item.groupId===dragging?.groupId||owner&&(owner.id===draggedId||wordDrag&&owner.groupId===dragging?.groupId);
       if(letterOffset&&moving)next={...next,x:next.x+letterOffset.x,y:next.y+letterOffset.y};
-      if(nodePreview?.id===item.id)next={...next,pathData:nodePreview.path};
       return next;
     });
   },[sourceLettering,draggedId,dragScope,letteringPreview,letterOffset,nodePreview]);
