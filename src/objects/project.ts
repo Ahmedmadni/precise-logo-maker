@@ -249,10 +249,30 @@ export const saveLargeAutosave = async (doc: DocumentState,payload=autosavePaylo
   return await new Promise<boolean>((resolve) => {
     try {
       const tx = db.transaction(DB_STORE, "readwrite");
-      tx.objectStore(DB_STORE).put(payload, AUTOSAVE_KEY);
-      tx.oncomplete = () => resolve(true);
+      const store = tx.objectStore(DB_STORE);
+      let accepted = false;
+      tx.oncomplete = () => resolve(accepted);
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
+      // Read and compare inside the same readwrite transaction, so another
+      // tab cannot insert a newer snapshot between the comparison and put.
+      const incoming = parsedSnapshot(payload);
+      if (!incoming) { tx.abort(); return; }
+      const request = store.get(AUTOSAVE_KEY);
+      request.onerror = () => resolve(false);
+      request.onsuccess = () => {
+        try {
+          const raw = typeof request.result === "string" ? request.result : null;
+          const existing = parsedSnapshot(raw);
+          if (raw === payload) { accepted = true; return; }
+          if (existing && !preferLargeSnapshot(existing, incoming)) return;
+          store.put(payload, AUTOSAVE_KEY);
+          accepted = true;
+        } catch {
+          accepted = false;
+          try { tx.abort(); } catch { resolve(false); }
+        }
+      };
     } catch {
       resolve(false);
     }

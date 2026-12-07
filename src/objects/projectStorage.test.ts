@@ -72,12 +72,13 @@ function readDatabase(raw:unknown) {
   const request={result:raw,onsuccess:null as (()=>void)|null,onerror:null as (()=>void)|null};
   let ready!:()=>void;
   const started=new Promise<void>(resolve=>{ready=resolve;});
+  const put=vi.fn();
   const tx={oncomplete:null as (()=>void)|null,onabort:null as (()=>void)|null,onerror:null as (()=>void)|null,
-    objectStore:()=>({get:()=>{ready();return request;}})};
+    objectStore:()=>({get:()=>{ready();return request;},put})};
   const db={transaction:()=>tx,close:vi.fn(),onclose:null as (()=>void)|null,onversionchange:null as (()=>void)|null};
   const open={result:db,onsuccess:null as (()=>void)|null};
   vi.stubGlobal("indexedDB",{open:()=>{queueMicrotask(()=>open.onsuccess?.());return open;}});
-  return {request,tx,started,close:()=>db.onclose?.()};
+  return {request,tx,put,started,close:()=>db.onclose?.()};
 }
 describe("IndexedDB recovery transaction integrity",()=>{
   it("waits for completion and restores the full reference over an equal-time partial snapshot",async()=>{
@@ -114,5 +115,48 @@ describe("IndexedDB recovery transaction integrity",()=>{
       fake.tx.oncomplete?.();
       expect(await pending).toBeNull();
     } finally {fake.close();}
+  });
+});
+
+describe("IndexedDB stale write protection",()=>{
+  const newer="2026-12-01T07:33:01.000Z";
+  async function attempt(existing:string|null,incoming:string,abort=false){
+    const fake=readDatabase(existing);
+    try{
+      const pending=saveLargeAutosave(withReference,incoming);
+      await fake.started;
+      fake.request.onsuccess?.();
+      if(abort)fake.tx.onabort?.();else fake.tx.oncomplete?.();
+      return {saved:await pending,put:fake.put};
+    }finally{fake.close();}
+  }
+  it("rejects an older write without replacing the current snapshot",async()=>{
+    const result=await attempt(autosavePayload(doc,newer),autosavePayload(withReference,stamp));
+    expect(result.saved).toBe(false);
+    expect(result.put).not.toHaveBeenCalled();
+  });
+  it("accepts a newer write and upgrades an equal-time partial snapshot",async()=>{
+    const payload=autosavePayload(withReference,newer);
+    for(const existing of [autosavePayload(doc,stamp),autosavePayload(doc,newer,true)]){
+      const result=await attempt(existing,payload);
+      expect(result.saved).toBe(true);
+      expect(result.put).toHaveBeenCalledWith(payload,AUTOSAVE_KEY);
+    }
+  });
+  it("treats an identical retry as success without a duplicate write",async()=>{
+    const payload=autosavePayload(withReference,stamp);
+    const result=await attempt(payload,payload);
+    expect(result.saved).toBe(true);
+    expect(result.put).not.toHaveBeenCalled();
+  });
+  it("does not overwrite a different complete snapshot with the same timestamp",async()=>{
+    const result=await attempt(autosavePayload(doc,stamp),autosavePayload(withReference,stamp));
+    expect(result.saved).toBe(false);
+    expect(result.put).not.toHaveBeenCalled();
+  });
+  it("reports failure if a permitted write aborts",async()=>{
+    const result=await attempt(null,autosavePayload(withReference,stamp),true);
+    expect(result.put).toHaveBeenCalledTimes(1);
+    expect(result.saved).toBe(false);
   });
 });
