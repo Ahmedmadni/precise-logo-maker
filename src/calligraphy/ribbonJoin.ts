@@ -246,7 +246,7 @@ export function ribbonRenderSteps(spec: RibbonLink): number {
   const complexity = Math.abs(spec.curvature) * 2 +
     (Math.abs(spec.startAngle ?? 0) + Math.abs(spec.endAngle ?? 0)) / 140 +
     (spec.nibContrast ?? 0) * 0.5 +
-    taper * (0.75 + 0.75 * easing + tensionVariation);
+    taper * 0.75 + relativeTaper * (0.75 * easing + tensionVariation);
   return Math.min(64, 16 + 8 * Math.ceil(complexity * 2));
 }
 

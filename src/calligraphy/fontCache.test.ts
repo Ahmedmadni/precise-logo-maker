@@ -39,3 +39,13 @@ describe("font cache",()=>{
     expect(await replacement).toBe(3);
   });
 });
+
+it("keeps invalid and excessive cache limits bounded",async()=>{
+  for(const limit of [NaN,Infinity,1e9]){
+    const cache=createFontCache<number>(limit);
+    const load=vi.fn(async()=>1);
+    for(let i=0;i<33;i++)await cache.get(String(i),load);
+    await cache.get("0",load);
+    expect(load).toHaveBeenCalledTimes(34);
+  }
+});

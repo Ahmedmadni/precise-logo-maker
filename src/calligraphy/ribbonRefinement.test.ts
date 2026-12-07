@@ -28,3 +28,10 @@ describe("ribbon refinement",()=>{
     expect(d).not.toMatch(/NaN|Infinity/);
   });
 });
+
+it("refines even moderate taper when easing or tension is pronounced",()=>{
+  const plain={...spec,nibContrast:0};
+  expect(ribbonRenderSteps({...plain,widthEase:1})).toBeGreaterThan(ribbonRenderSteps(plain));
+  expect(ribbonRenderSteps({...plain,tension:0.7})).toBeGreaterThan(ribbonRenderSteps(plain));
+  expect(ribbonRenderSteps({...plain,startWidth:20,endWidth:20,widthEase:1})).toBe(16);
+});

@@ -202,3 +202,11 @@ describe("diacritic recomposition offsets",()=>{
     expect(result).toMatchObject({attachedToGlyphId:"a",x:255,y:325});
   });
 });
+
+it("uses actual rotated mark extrema rather than an oversized radial envelope",()=>{
+  const g=glyph();
+  const mark={...placeAttachedHaraka("fatha",g),size:100,rotation:90,
+    markPathData:"M0 0 L100 0 L100 100 L0 100 Z"};
+  const arranged=relayoutHarakat([g],[g,mark])[1]!;
+  expect(arranged.y).toBeCloseTo(glyphWorldBounds(g)!.minY-12-50,8);
+});

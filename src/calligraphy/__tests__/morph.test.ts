@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createLettering, letteringSvg } from "../model";
 import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds } from "../morph";
 import { glyphPointToWorld, outlineNodes } from "../pathEditor";
+import { glyphMorphPatch } from "../morphJoinAnchors";
 
 const glyph = {
   ...createLettering(100, 200),
@@ -90,5 +91,37 @@ describe("stretch distance under glyph affine transforms",()=>{
   it("rejects a collapsed or nonfinite scale",()=>{
     expect(morphGlyphPixels({...glyph,pathData,scaleX:0},"right",10)).toBeNull();
     expect(morphGlyphPixels({...glyph,pathData,scaleY:Infinity},"up",10)).toBeNull();
+  });
+});
+
+describe("manual join anchors follow a morphed outline",()=>{
+  it("moves the far joining anchor while preserving the protected base and the original glyph",()=>{
+    const item={...glyph,pathData:"M0 0 L100 0 L100 20 L0 20 Z",
+      joinAnchors:{entry:{x:100,y:10},exit:{x:0,y:10}}};
+    const path=morphOutline(item.pathData,"right",50,"gradual","whole")!;
+    const patch=glyphMorphPatch(item,path)!;
+    expect(patch.joinAnchors?.entry).toEqual({x:150,y:10});
+    expect(patch.joinAnchors?.exit).toEqual(item.joinAnchors.exit);
+    expect(item.joinAnchors.entry).toEqual({x:100,y:10});
+    expect(patch.pathData).toBe(path);
+  });
+  it("tracks the original cubic parameter rather than snapping to another contour",()=>{
+    const t=0.37,u=1-t;
+    const item={...glyph,pathData:"M0 0 C20 100 80 100 100 0 Z",
+      joinAnchors:{entry:{x:3*u*u*t*20+3*u*t*t*80+t*t*t*100,y:300*u*t}}};
+    const path=morphOutline(item.pathData,"right",40,"gradual","whole")!;
+    const nodes=outlineNodes(path);
+    const expected=u*u*u*nodes[0]!.x+3*u*u*t*nodes[1]!.x+3*u*t*t*nodes[2]!.x+t*t*t*nodes[3]!.x;
+    const patch=glyphMorphPatch(item,path)!;
+    expect(patch.joinAnchors?.entry?.x).toBeCloseTo(expected,9);
+    expect(patch.joinAnchors?.entry?.y).toBeCloseTo(item.joinAnchors.entry.y,9);
+  });
+  it("preserves deliberate manual offsets and the neutral preview",()=>{
+    const item={...glyph,pathData:"M0 0 L100 0 L100 20 L0 20 Z",joinAnchors:{entry:{x:105,y:10}}};
+    const patch=glyphMorphPatch(item,morphOutline(item.pathData,"right",50)!)!;
+    expect(patch.joinAnchors?.entry).toEqual({x:155,y:10});
+    const neutral=glyphMorphPatch(item,item.pathData)!;
+    expect(neutral.joinAnchors).toBe(item.joinAnchors);
+    expect(glyphMorphPatch(item,"M0 0 L5 0")).toBeNull();
   });
 });

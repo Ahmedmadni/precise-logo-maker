@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, RotateCcw, Trash2, Mov
 import type { LetteringItem } from "../../calligraphy/model";
 import { adjustOutlineRegionWidth, morphGlyphPixels, type MorphDirection, type MorphProfile, type MorphRegion } from "../../calligraphy/morph";
 import { moveOutlineNodeWithHandles, outlineNodes } from "../../calligraphy/pathEditor";
+import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { moveLinkedCubicControl } from "../../calligraphy/handleCoupling";
 import { CubicHandleLinkControls } from "./CubicHandleLinkControls";
 import { useStudio, type GlyphInspectorTab } from "../../store/studioStore";
@@ -101,7 +102,8 @@ export function GlyphTransformPanel({ selected, siblings }: {
     if (!isOutline) return;
     setExtension(value);
     const path = morphGlyphPixels(selected, chosenDirection, value, morphProfile, morphRegion);
-    if (path) setPreview(selected.id, { ...pending, pathData: path });
+    const patch = path ? glyphMorphPatch(selected, path) : null;
+    if (patch) setPreview(selected.id, { ...pending, ...patch });
   };
   const finishStretch = () => {
     commitPreview();
@@ -110,7 +112,8 @@ export function GlyphTransformPanel({ selected, siblings }: {
   const previewRegionWidth = (value: number) => {
     if (!isOutline || !selected.pathData) return;
     const path = adjustOutlineRegionWidth(selected.pathData, direction, value / 100, morphRegion);
-    if (path) { setRegionWidth(value); setPreview(selected.id, { ...pending, pathData: path }); }
+    const patch = path ? glyphMorphPatch(selected, path) : null;
+    if (patch) { setRegionWidth(value); setPreview(selected.id, { ...pending, ...patch }); }
   };
   const finishRegionWidth = () => { commitPreview(); setRegionWidth(100); };
   const setNodeCoordinate = (axis: "x" | "y", val: number) => {

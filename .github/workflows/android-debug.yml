@@ -86,6 +86,25 @@ jobs:
           chmod +x android/gradlew
           cd android
           ./gradlew assembleDebug --no-daemon
+      - name: Verify packaged offline editor matches built assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          import zipfile
+
+          bundle = Path("mobile-dist")
+          apk = Path("android/app/build/outputs/apk/debug/app-debug.apk")
+          files = sorted(p for p in bundle.rglob("*") if p.is_file())
+          assert files and (bundle / "index.html").is_file(), "Missing built editor"
+          with zipfile.ZipFile(apk) as archive:
+              assert archive.testzip() is None, "Corrupt APK archive"
+              assert "AndroidManifest.xml" in archive.namelist(), "Missing manifest"
+              for file in files:
+                  name = "assets/public/" + file.relative_to(bundle).as_posix()
+                  assert hashlib.sha256(archive.read(name)).digest() == hashlib.sha256(file.read_bytes()).digest(), f"APK asset mismatch: {name}"
+          print(f"Verified {len(files)} packaged offline assets")
+          PY
       - name: Upload installable debug APK for device verification
         uses: actions/upload-artifact@v4
         with:
