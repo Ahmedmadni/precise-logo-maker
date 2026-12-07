@@ -61,3 +61,34 @@ describe("compound calligraphy preview and history fidelity",()=>{
     expect(result.filter(i=>i.kind==="haraka").every(i=>Number.isFinite(i.x)&&Number.isFinite(i.y))).toBe(true);
   });
 });
+
+describe("scoped layout for large calligraphic compositions",()=>{
+  it("matches a full relayout while sharing every unaffected mark and glyph reference",()=>{
+    const glyphs=Array.from({length:240},(_,i)=>glyph("g"+i,i*120));
+    const items=relayoutHarakat([],glyphs.flatMap(g=>[g,placeAttachedHaraka("fatha",g),placeAttachedHaraka("shadda",g)]));
+    const target=glyphs[123]!;
+    const patch={size:340,rotation:31,skewX:12};
+    const result=applyLetteringPatch(items,target.id,patch);
+    const full=relayoutHarakat(items,items.map(i=>i.id===target.id?{...i,...patch}:i));
+    expect(result).toEqual(full);
+    expect(result.filter((item,i)=>item!==items[i])).toHaveLength(3);
+    expect(result).toHaveLength(720);
+  });
+  it("restacks both owners when moving an attached mark to a different glyph",()=>{
+    const a=glyph("a",100),b=glyph("b",400),c=glyph("c",700);
+    const mark=placeAttachedHaraka("shadda",a);
+    const items=relayoutHarakat([], [a,b,c,mark,placeAttachedHaraka("fatha",a),placeAttachedHaraka("fatha",b),placeAttachedHaraka("fatha",c)]);
+    const patch={attachedToGlyphId:b.id};
+    const result=applyLetteringPatch(items,mark.id,patch);
+    const full=relayoutHarakat(items,items.map(i=>i.id===mark.id?{...i,...patch}:i));
+    expect(result).toEqual(full);
+    expect(result.find(i=>i.attachedToGlyphId===c.id)).toBe(items.find(i=>i.attachedToGlyphId===c.id));
+  });
+  it("does not relayout unrelated automatic marks on a bridge-only edit",()=>{
+    const a=glyph("a",100),b=glyph("b",400),bridge=createRibbonLink(a,b)!;
+    const items=relayoutHarakat([], [a,b,bridge,placeAttachedHaraka("fatha",a)]);
+    const result=applyLetteringPatch(items,bridge.id,{color:"#ff0000"});
+    expect(result.filter((item,i)=>item!==items[i])).toHaveLength(1);
+    expect(result[2]?.color).toBe("#ff0000");
+  });
+});

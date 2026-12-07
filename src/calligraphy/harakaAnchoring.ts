@@ -107,7 +107,7 @@ export function relayoutHarakat(previous: LetteringItem[], current: LetteringIte
       distances.set(mark.id, distance);
     });
   }
-  const marks = [...current].map((item) => {
+  const marks = current.map((item) => {
     if (item.kind !== "haraka" || !item.attachedToGlyphId || preserveMarkPositions?.has(item.id)) return item;
     const glyph = glyphs.get(item.attachedToGlyphId);
     if (!glyph) return { ...item, attachedToGlyphId: undefined, anchorMode: "manual" as const };
@@ -120,7 +120,7 @@ export function relayoutHarakat(previous: LetteringItem[], current: LetteringIte
     const tier = tiers.get(item.id) ?? 0;
     if(!glyphBounds.has(glyph.id))glyphBounds.set(glyph.id,glyphWorldBounds(glyph));
     const at = smartMarkPosition(glyph, item, tier, distances.get(item.id), glyphBounds.get(glyph.id)!, extent(item));
-    return { ...item, ...at, stackOrder: tier };
+    return item.x===at.x&&item.y===at.y&&item.stackOrder===tier ? item : { ...item, ...at, stackOrder: tier };
   });
   return marks;
 }
