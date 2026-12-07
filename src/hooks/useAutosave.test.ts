@@ -18,11 +18,15 @@ vi.mock("../objects/project",()=>({
 }));
 import {useAutosave} from "./useAutosave";
 let cleanup:(()=>void)|undefined;
+const listeners=new Map<string,(event?:any)=>void>();
+const add=(name:string,fn:(event?:any)=>void)=>{listeners.set(name,fn);};
+const remove=(name:string,fn:(event?:any)=>void)=>{if(listeners.get(name)===fn)listeners.delete(name);};
 beforeEach(()=>{
   vi.useFakeTimers();h.reset();h.effect.mockReset();h.save.mockReset();h.large.mockReset();h.load.mockReset();
   h.save.mockReturnValue("failed");h.large.mockResolvedValue(false);h.load.mockResolvedValue(null);
-  vi.stubGlobal("window",{addEventListener:vi.fn(),removeEventListener:vi.fn()});
-  vi.stubGlobal("document",{addEventListener:vi.fn(),removeEventListener:vi.fn()});
+  listeners.clear();
+  vi.stubGlobal("window",{addEventListener:add,removeEventListener:remove});
+  vi.stubGlobal("document",{addEventListener:add,removeEventListener:remove});
   h.effect.mockImplementation((fn:()=>()=>void)=>{cleanup=fn();});
   useAutosave();
 });
@@ -51,5 +55,31 @@ describe("autosave retry",()=>{
     await vi.advanceTimersByTimeAsync(10000);
     expect(h.save).toHaveBeenCalledTimes(2);
     expect(h.save.mock.calls[1]?.[0]).toEqual({id:2});
+  });
+});
+
+describe("autosave lifecycle",()=>{
+  it("flushes a pending edit before page freeze without duplicate writes",async()=>{
+    h.save.mockReturnValue("full");
+    h.set({doc:{id:1}});
+    listeners.get("freeze")?.();
+    expect(h.save).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.save).toHaveBeenCalledTimes(1);
+  });
+  it("retries an exhausted dirty save on back-forward cache restoration",async()=>{
+    h.set({doc:{id:1}});
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(h.save).toHaveBeenCalledTimes(4);
+    h.save.mockReturnValue("full");
+    listeners.get("pageshow")?.({persisted:false});
+    expect(h.save).toHaveBeenCalledTimes(4);
+    listeners.get("pageshow")?.({persisted:true});
+    expect(h.save).toHaveBeenCalledTimes(5);
+    expect(h.get().autosaveStatus).toBe("saved");
+  });
+  it("removes lifecycle listeners on cleanup",()=>{
+    cleanup?.();cleanup=undefined;
+    expect(listeners.size).toBe(0);
   });
 });

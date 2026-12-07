@@ -69,14 +69,23 @@ export function useAutosave():void{
       }else status(local?local.partial?"partial":"saved":"idle");
     });
     const onVisibility=()=>{if(document.visibilityState==="hidden")persist();};
+    // Flush before a Chromium page is frozen; timers may stop until resume.
+    // A restored back-forward cache page can retry a previously dirty save.
+    const onPageShow=(event:PageTransitionEvent)=>{
+      if(event.persisted&&dirty){retries=0;persist();}
+    };
     window.addEventListener("pagehide",persist);
+    window.addEventListener("pageshow",onPageShow);
     document.addEventListener("visibilitychange",onVisibility);
+    document.addEventListener("freeze",persist);
     return ()=>{
       unsubscribe();
       persist();cancelled=true;
       if(timer)clearTimeout(timer);
       window.removeEventListener("pagehide",persist);
+      window.removeEventListener("pageshow",onPageShow);
       document.removeEventListener("visibilitychange",onVisibility);
+      document.removeEventListener("freeze",persist);
     };
   },[]);
 }
