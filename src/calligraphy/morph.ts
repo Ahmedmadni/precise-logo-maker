@@ -64,10 +64,16 @@ export function morphOutline(
 /** Unit conversion lets the designer request an extension in canvas pixels. */
 export function morphGlyphPixels(item: LetteringItem, direction: MorphDirection, pixels: number, profile: MorphProfile = "gradual", region: MorphRegion = "whole"): string | null {
   if (item.kind !== "outline" || !item.pathData || !Number.isFinite(pixels)) return null;
-  const axisScale = direction === "left" || direction === "right" ? item.scaleX ?? 1 : item.scaleY ?? 1;
-  const ratio = item.size / (item.unitsPerEm || 1000);
-  if (!Number.isFinite(ratio) || ratio <= 0 || Math.abs(axisScale) < 0.01) return null;
-  const units = Math.max(-2000, Math.min(2000, pixels / (ratio * Math.abs(axisScale))));
+  const horizontal = direction === "left" || direction === "right";
+  const axisScale = horizontal ? item.scaleX ?? 1 : item.scaleY ?? 1;
+  if (!Number.isFinite(axisScale) || Math.abs(axisScale) < 0.01) return null;
+  // Measure a font-unit vector using the same affine transform as rendering.
+  // Remove translation to avoid cancellation for far-away artboard positions.
+  const origin = { ...item, x: 0, y: 0 };
+  const axis = glyphPointToWorld(origin, horizontal ? 1 : 0, horizontal ? 0 : 1);
+  const pixelsPerUnit = Math.hypot(axis.x, axis.y);
+  if (!Number.isFinite(pixelsPerUnit) || pixelsPerUnit <= 0) return null;
+  const units = Math.max(-2000, Math.min(2000, pixels / pixelsPerUnit));
   return morphOutline(item.pathData, direction, units, profile, region);
 }
 
