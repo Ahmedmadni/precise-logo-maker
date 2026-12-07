@@ -3,7 +3,7 @@ const h=vi.hoisted(()=>{
   let state:any={doc:{id:0}};
   let listener:any;
   return {
-    effect:vi.fn(), save:vi.fn(), large:vi.fn(), load:vi.fn(),
+    effect:vi.fn(), save:vi.fn(), large:vi.fn(), load:vi.fn(), stamp:vi.fn(),
     get:()=>state, set:(patch:any)=>{const prev=state;state={...state,...patch};listener?.(state,prev);},
     subscribe:(fn:any)=>{listener=fn;return ()=>{listener=undefined;};},
     reset:()=>{state={doc:{id:0}};listener=undefined;}
@@ -13,7 +13,7 @@ vi.mock("react",()=>({useEffect:h.effect}));
 vi.mock("../store/studioStore",()=>({useStudio:{getState:h.get,setState:h.set,subscribe:h.subscribe}}));
 vi.mock("../objects/project",()=>({
   autosavePayload:()=> "payload",loadLargeAutosave:h.load,preferLargeSnapshot:()=>false,
-  nextAutosaveTimestamp:()=> "2026-12-06T00:00:00Z",readLocalSnapshot:()=>null,
+  nextAutosaveTimestamp:h.stamp,readLocalSnapshot:()=>null,
   saveAutosave:h.save,saveLargeAutosave:h.large
 }));
 import {useAutosave} from "./useAutosave";
@@ -23,6 +23,7 @@ const add=(name:string,fn:(event?:any)=>void)=>{listeners.set(name,fn);};
 const remove=(name:string,fn:(event?:any)=>void)=>{if(listeners.get(name)===fn)listeners.delete(name);};
 beforeEach(()=>{
   vi.useFakeTimers();h.reset();h.effect.mockReset();h.save.mockReset();h.large.mockReset();h.load.mockReset();
+  h.stamp.mockReset();h.stamp.mockImplementation((previous?:string)=>new Date(previous?Date.parse(previous)+1:Date.parse("2026-12-06T00:00:00Z")).toISOString());
   h.save.mockReturnValue("failed");h.large.mockResolvedValue(false);h.load.mockResolvedValue(null);
   listeners.clear();
   vi.stubGlobal("window",{addEventListener:add,removeEventListener:remove});
@@ -40,6 +41,20 @@ describe("autosave retry",()=>{
     await vi.advanceTimersByTimeAsync(5000);
     expect(h.save).toHaveBeenCalledTimes(2);
     expect(h.get().autosaveStatus).toBe("saved");
+  });
+  it("keeps the timestamp on retry and advances it only for a new edit",async()=>{
+    h.set({doc:{id:1}});
+    await vi.advanceTimersByTimeAsync(800);
+    await vi.advanceTimersByTimeAsync(5000);
+    const first=h.save.mock.calls[0]?.[2];
+    expect(first).toBe("2026-12-06T00:00:00.000Z");
+    expect(h.save.mock.calls[1]?.[2]).toBe(first);
+    expect(h.stamp).toHaveBeenCalledTimes(1);
+    h.save.mockReturnValue("full");
+    h.set({doc:{id:2}});
+    await vi.advanceTimersByTimeAsync(800);
+    expect(h.save.mock.calls[2]?.[2]).toBe("2026-12-06T00:00:00.001Z");
+    expect(h.stamp).toHaveBeenCalledTimes(2);
   });
   it("bounds automatic retries on persistent failure",async()=>{
     h.set({doc:{id:1}});
