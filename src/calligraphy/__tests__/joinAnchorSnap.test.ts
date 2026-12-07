@@ -76,3 +76,35 @@ describe("manual Arabic join anchors snapping to glyph boundary",()=>{
     expect(restored.lettering?.[0]?.pathData).toBe(square);
   });
 });
+
+describe("high precision join snapping",()=>{
+  it("preserves subpixel coordinates on a line without rounding the saved anchor",()=>{
+    const item={...glyph(square),joinAnchors:{entry:{x:108,y:30.123456789}}};
+    const result=snapGlyphJoinAnchor(item,"entry")!;
+    expect(result.point.x).toBe(100);
+    expect(result.point.y).toBeCloseTo(30.123456789,10);
+    expect(result.distance).toBeCloseTo(Math.hypot(result.point.x-108,result.point.y-30.123456789),12);
+  });
+  it("projects a non-sampled quadratic boundary point at full precision",()=>{
+    const t=0.371234567;
+    const p={x:100*t,y:200*t*(1-t)};
+    const item={...glyph("M0 0 Q50 100 100 0 L100 -100 L0 -100 Z"),joinAnchors:{entry:p}};
+    const result=snapGlyphJoinAnchor(item,"entry")!;
+    expect(result.point.x).toBeCloseTo(p.x,9);
+    expect(result.point.y).toBeCloseTo(p.y,9);
+    expect(result.distance).toBeLessThan(1e-9);
+  });
+  it("preserves an off-sample cubic anchor through transformed world coordinates",()=>{
+    const t=0.301234567,u=1-t;
+    const p={x:100*(3*u*t*t+t*t*t),y:300*u*t};
+    const item={...glyph("M0 0 C0 100 100 100 100 0 L100 -100 L0 -100 Z"),
+      rotation:27,scaleX:1.7,scaleY:0.8,joinAnchors:{exit:p}};
+    const result=snapGlyphJoinAnchor(item,"exit")!;
+    expect(result.distance).toBeLessThan(1e-9);
+    const saved={...item,joinAnchors:{exit:result.point}};
+    const world=worldJoinAnchor(saved,"exit")!;
+    const expected=glyphPointToWorld(item,p.x,p.y);
+    expect(world.x).toBeCloseTo(expected.x,9);
+    expect(world.y).toBeCloseTo(expected.y,9);
+  });
+});
