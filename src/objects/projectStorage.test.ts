@@ -61,6 +61,45 @@ describe("local autosave quota and write failures",()=>{
     expect(saveAutosave(cyclic)).toBe("failed");
     expect(setItem).not.toHaveBeenCalled();
   });
+  it("rejects stale writes without modifying the newer local snapshot",()=>{
+    const {data,setItem}=storage();
+    const newer=autosavePayload(doc,"2026-12-01T07:34:00.000Z");
+    data.set(AUTOSAVE_KEY,newer);
+    expect(saveAutosave(withReference,undefined,stamp)).toBe("failed");
+    expect(setItem).not.toHaveBeenCalled();
+    expect(data.get(AUTOSAVE_KEY)).toBe(newer);
+  });
+  it("allows an equal-time partial snapshot to be upgraded to full",()=>{
+    const {data,setItem}=storage();
+    data.set(AUTOSAVE_KEY,autosavePayload(doc,stamp,true));
+    expect(saveAutosave(withReference,undefined,stamp)).toBe("full");
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(readLocalSnapshot()?.document).toEqual(withReference);
+  });
+  it("accepts an identical retry without rewriting and rejects equal-time conflicts",()=>{
+    const {data,setItem}=storage();
+    data.set(AUTOSAVE_KEY,autosavePayload(doc,stamp));
+    expect(saveAutosave(doc,undefined,stamp)).toBe("full");
+    expect(saveAutosave(withReference,undefined,stamp)).toBe("failed");
+    expect(setItem).not.toHaveBeenCalled();
+  });
+  it("rechecks the stored revision after a failed write before retrying",()=>{
+    const {data,setItem}=storage();
+    const newer=autosavePayload(doc,"2026-12-01T07:34:00.000Z");
+    setItem.mockImplementationOnce(()=>{
+      data.set(AUTOSAVE_KEY,newer);
+      throw new Error("Concurrent write");
+    });
+    expect(saveAutosave(withReference,undefined,stamp)).toBe("failed");
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(data.get(AUTOSAVE_KEY)).toBe(newer);
+  });
+  it("replaces a corrupt local record with a valid snapshot",()=>{
+    const {data}=storage();
+    data.set(AUTOSAVE_KEY,"{broken");
+    expect(saveAutosave(doc,undefined,stamp)).toBe("full");
+    expect(readLocalSnapshot()?.document).toEqual(doc);
+  });
   it("reports unavailable IndexedDB without falsely claiming a save",async()=>{
     vi.stubGlobal("indexedDB",undefined);
     expect(await saveLargeAutosave(doc)).toBe(false);

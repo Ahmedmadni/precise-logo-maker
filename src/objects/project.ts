@@ -163,17 +163,28 @@ export const readProjectFile = async (file: File): Promise<DocumentState | null>
 
 export type AutosaveQuality="full"|"drawing-only"|"failed";
 export const autosavePayload=(doc:DocumentState,savedAt=new Date().toISOString(),partial=false):string=>JSON.stringify({format:PROJECT_FORMAT,version:PROJECT_VERSION,savedAt,document:doc,partial});
+// Check the current local snapshot before each write, including quota fallback.
+// Unlike IndexedDB this is best-effort: localStorage has no atomic CAS across tabs.
+function writeLocalSnapshot(payload:string):boolean {
+  const storage=window.localStorage;
+  const raw=storage.getItem(AUTOSAVE_KEY);
+  const incoming=parsedSnapshot(payload);
+  if(!incoming)return false;
+  if(raw===payload)return true;
+  const existing=parsedSnapshot(raw);
+  if(existing&&!preferLargeSnapshot(existing,incoming))return false;
+  storage.setItem(AUTOSAVE_KEY,payload);
+  return true;
+}
 export const saveAutosave = (doc: DocumentState, payload?:string, savedAt=new Date().toISOString()): AutosaveQuality => {
   try {
-    window.localStorage.setItem(AUTOSAVE_KEY, payload ?? autosavePayload(doc,savedAt));
-    return "full";
+    return writeLocalSnapshot(payload ?? autosavePayload(doc,savedAt))?"full":"failed";
   } catch {
     // A transient write failure should not discard the reference image.
     // Try the full payload once more before falling back to drawing-only.
     if (doc.reference != null) {
       try {
-        window.localStorage.setItem(AUTOSAVE_KEY, payload ?? autosavePayload(doc,savedAt));
-        return "full";
+        return writeLocalSnapshot(payload ?? autosavePayload(doc,savedAt))?"full":"failed";
       } catch { /* quota or persistent storage failure */ }
     }
     // Prefer preserving the drawing if the full snapshot still cannot fit.
@@ -181,7 +192,7 @@ export const saveAutosave = (doc: DocumentState, payload?:string, savedAt=new Da
     try {
       const partial=doc.reference!=null;
       const reduced=partial?{...doc,reference:null}:doc;
-      window.localStorage.setItem(AUTOSAVE_KEY, autosavePayload(reduced,savedAt,partial));
+      if(!writeLocalSnapshot(autosavePayload(reduced,savedAt,partial)))return "failed";
       return partial?"drawing-only":"full";
     } catch {
       return "failed";
