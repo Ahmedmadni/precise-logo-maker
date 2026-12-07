@@ -62,6 +62,7 @@ describe("scale-relative glyph bounds",()=>{
   it("includes a cubic extremum near its starting endpoint",()=>{
     const bounds=precisePathBounds("M0 0 C1 -0.00001 2 1 3 2",(x,y)=>({x,y}))!;
     expect(bounds.y).toBeLessThan(0);
-    expect(bounds.y).toBeCloseTo(-7.4999375e-11,15);
+    // Independently evaluated from the cubic derivative at high precision.
+    expect(bounds.y / 1e-11).toBeCloseTo(-7.49986250267182086,12);
   });
 });
