@@ -7,8 +7,8 @@ import { mapRecomposedGlyphs } from "./recompositionMapping";
  */
 import type { HarakaId, LetteringItem } from "./model";
 import { createHaraka, HARAKAT } from "./model";
-import { outlineNodes } from "./pathEditor";
-import { preciseGlyphBounds } from "./morph";
+import { glyphPointToWorld } from "./pathEditor";
+import { preciseGlyphBounds, precisePathBounds } from "./morph";
 
 export type MarkPlacement = "above" | "below";
 const BELOW = new Set<HarakaId>(["kasra", "tanween-kasr", "hamza-below", "subscript-alif", "small-yeh"]);
@@ -40,20 +40,15 @@ export function glyphWorldBounds(glyph: LetteringItem):
   return { minX: bounds.x, minY: bounds.y, maxX, maxY };
 }
 const realSize = (item: LetteringItem) => Math.max(1, Math.min(250, item.size));
-// SVG mark paths use a 100-unit square, centered at the item origin.
-// Control-point bounds are conservative; rotated marks use a radial envelope.
+// Match the SVG mark's actual affine transform and continuous curve extrema.
 function markVerticalExtent(item: LetteringItem): number {
   const path = item.markPathData || HARAKAT.find((mark) => mark.id === item.mark)?.path;
-  const nodes = path ? outlineNodes(path) : [];
-  const size = Math.max(1, Math.min(1000, item.size));
-  if (!nodes.length) return size / 2;
-  const sx = Math.abs(item.scaleX ?? 1), sy = Math.abs(item.scaleY ?? 1);
-  const transformed = !!(item.rotation || item.skewX || item.skewY);
-  if (transformed) return Math.max(...nodes.map((p) => Math.hypot((p.x - 50) * sx, (p.y - 50) * sy))) * size / 100;
-  return Math.max(...nodes.map((p) => Math.abs(p.y - 50))) * sy * size / 100;
+  const size = Number.isFinite(item.size) ? Math.max(1, Math.min(1000, item.size)) : 48;
+  const origin={...item,x:0,y:0,unitsPerEm:100};
+  const bounds=path?precisePathBounds(path,(x,y)=>glyphPointToWorld(origin,x-50,50-y)):null;
+  return bounds?Math.max(Math.abs(bounds.y),Math.abs(bounds.y+bounds.height)):size/2;
 }
-function smartMarkPosition(glyph: LetteringItem, mark: LetteringItem, tier: number, stackDistance?: number) {
-  const bounds = glyphWorldBounds(glyph);
+function smartMarkPosition(glyph: LetteringItem, mark: LetteringItem, tier: number, stackDistance?: number, bounds = glyphWorldBounds(glyph), clearance = markVerticalExtent(mark)) {
   if (!bounds) {
     const sign = mark.mark && isBelowMark(mark.mark) ? 1 : -1;
     return { x: glyph.x, y: glyph.y + sign * (glyph.size * 0.8 + (stackDistance ?? tier * realSize(mark) * 0.65)) };
@@ -62,7 +57,6 @@ function smartMarkPosition(glyph: LetteringItem, mark: LetteringItem, tier: numb
   const size = realSize(mark);
   const margin = Math.max(9, Math.min(30, glyph.size * 0.12));
   const gap = stackDistance ?? tier * size * 0.67;
-  const clearance = markVerticalExtent(mark);
   return {
     x: (bounds.minX + bounds.maxX) / 2,
     y: below ? bounds.maxY + margin + clearance + gap : bounds.minY - margin - clearance - gap,
@@ -92,6 +86,13 @@ export function relayoutHarakat(previous: LetteringItem[], current: LetteringIte
     stack.push(item);
     stacks.set(key, stack);
   }
+  const glyphBounds = new Map<string, ReturnType<typeof glyphWorldBounds>>();
+  const markExtents = new Map<string,number>();
+  const extent=(mark:LetteringItem)=>{
+    const cached=markExtents.get(mark.id);
+    if(cached!==undefined)return cached;
+    const value=markVerticalExtent(mark);markExtents.set(mark.id,value);return value;
+  };
   const tiers = new Map<string, number>();
   const distances = new Map<string, number>();
   for (const stack of stacks.values()) {
@@ -101,7 +102,7 @@ export function relayoutHarakat(previous: LetteringItem[], current: LetteringIte
       (originalOrder.get(a.id) ?? 0) - (originalOrder.get(b.id) ?? 0));
     let distance = 0;
     stack.forEach((mark, tier) => {
-      if (tier > 0) distance += 2 * markVerticalExtent(stack[tier - 1]!) + 4;
+      if (tier > 0) distance += 2 * extent(stack[tier - 1]!) + 4;
       tiers.set(mark.id, tier);
       distances.set(mark.id, distance);
     });
@@ -117,7 +118,8 @@ export function relayoutHarakat(previous: LetteringItem[], current: LetteringIte
       return dx || dy ? { ...item, x: item.x + dx, y: item.y + dy } : item;
     }
     const tier = tiers.get(item.id) ?? 0;
-    const at = smartMarkPosition(glyph, item, tier, distances.get(item.id));
+    if(!glyphBounds.has(glyph.id))glyphBounds.set(glyph.id,glyphWorldBounds(glyph));
+    const at = smartMarkPosition(glyph, item, tier, distances.get(item.id), glyphBounds.get(glyph.id)!, extent(item));
     return { ...item, ...at, stackOrder: tier };
   });
   return marks;
