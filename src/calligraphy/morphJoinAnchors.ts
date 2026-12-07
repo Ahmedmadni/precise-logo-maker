@@ -54,7 +54,8 @@ function pairedSegments(before:string,after:string):SegmentPair[]|null{
  * forcing a manual marker onto a different stroke or counter. */
 export function glyphMorphPatch(item:LetteringItem,pathData:string):MorphPatch|null{
   if(item.kind!=="outline"||!item.pathData)return null;
-  if(pathData===item.pathData||!item.joinAnchors)return {pathData,joinAnchors:item.joinAnchors};
+  if(!item.joinAnchors)return {pathData};
+  if(pathData===item.pathData)return {pathData,joinAnchors:item.joinAnchors};
   const pairs=pairedSegments(item.pathData,pathData);
   if(!pairs?.length)return null;
   const joinAnchors={...item.joinAnchors};
