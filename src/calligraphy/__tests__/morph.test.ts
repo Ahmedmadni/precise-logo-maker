@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createLettering, letteringSvg } from "../model";
 import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds } from "../morph";
-import { outlineNodes } from "../pathEditor";
+import { glyphPointToWorld, outlineNodes } from "../pathEditor";
 
 const glyph = {
   ...createLettering(100, 200),
@@ -64,5 +64,31 @@ describe("scale-relative glyph bounds",()=>{
     expect(bounds.y).toBeLessThan(0);
     // Independently evaluated from the cubic derivative at high precision.
     expect(bounds.y / 1e-11).toBeCloseTo(-7.49986250267182086,12);
+  });
+});
+
+describe("stretch distance under glyph affine transforms",()=>{
+  const pathData="M0 0 L200 0 L200 200 L0 200 Z";
+  for(const direction of ["right","left","up","down"] as const){
+    it(`applies the requested canvas distance along the local ${direction} axis`,()=>{
+      const item={...glyph,pathData,scaleX:-1.4,scaleY:0.8,skewX:25,skewY:-32,rotation:41};
+      const horizontal=direction==="right"||direction==="left";
+      const positive=direction==="right"||direction==="up";
+      const original={x:horizontal&&positive?200:0,y:!horizontal&&positive?200:0};
+      const index=outlineNodes(pathData).findIndex(p=>p.x===original.x&&p.y===original.y);
+      const changed=morphGlyphPixels(item,direction,10,"balanced","whole");
+      expect(changed).not.toBeNull();
+      const point=outlineNodes(changed!)[index]!;
+      const before=glyphPointToWorld(item,original.x,original.y);
+      const after=glyphPointToWorld(item,point.x,point.y);
+      expect(Math.hypot(after.x-before.x,after.y-before.y)).toBeCloseTo(10,9);
+      const base=horizontal?{x:positive?0:200,y:0}:{x:0,y:positive?0:200};
+      const baseIndex=outlineNodes(pathData).findIndex(p=>p.x===base.x&&p.y===base.y);
+      expect(outlineNodes(changed!)[baseIndex]).toMatchObject(base);
+    });
+  }
+  it("rejects a collapsed or nonfinite scale",()=>{
+    expect(morphGlyphPixels({...glyph,pathData,scaleX:0},"right",10)).toBeNull();
+    expect(morphGlyphPixels({...glyph,pathData,scaleY:Infinity},"up",10)).toBeNull();
   });
 });
