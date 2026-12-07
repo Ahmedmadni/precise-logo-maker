@@ -1,5 +1,6 @@
 import type { LetteringItem } from "./model";
 import type { OpenTypeAlternate } from "./shaping";
+import { parseOutline } from "./pathEditor";
 
 /** One original, font-supplied glyph substitution for precisely one outlined
  * slot in a shaped Arabic word. The surrounding glyph IDs and relative
@@ -24,7 +25,7 @@ function compatibleLayout(
 ): { original: LetteringItem; replacement: LetteringItem } | null {
   if (!originals.length || originals.length !== candidate.length ||
       originals.some((item) => item.kind !== "outline" ||
-        item.glyphIndex === undefined) ||
+        !Number.isSafeInteger(item.glyphIndex) || (item.glyphIndex ?? -1)<0) ||
       candidate.some((item) => item.kind !== "outline" ||
         item.glyphIndex === undefined)) return null;
   const bySlot = new Map<number, LetteringItem>();
@@ -42,6 +43,7 @@ function compatibleLayout(
   const replacement = candidates.get(selected.glyphIndex);
   if (!replacement?.pathData || !Number.isFinite(replacement.fontGlyphId) ||
       replacement.fontGlyphId === selected.fontGlyphId ||
+      replacement.pathData === selected.pathData || !parseOutline(replacement.pathData) ||
       replacement.unitsPerEm !== selected.unitsPerEm) return null;
 
   const order = [...bySlot.keys()].sort((a, b) => a - b);
