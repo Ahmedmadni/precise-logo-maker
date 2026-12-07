@@ -18,6 +18,7 @@ export function useAutosave():void{
     status("checking");
     const local=readLocalSnapshot();
     let lastStamp=local?.savedAt;
+    let pendingStamp:string|undefined;
     if(local)useStudio.getState().restoreAutosave(local.document,"Restored autosave");
     const initial=useStudio.getState().doc;
     let lastPersisted:DocumentState|null=local?.partial?null:initial;
@@ -32,8 +33,10 @@ export function useAutosave():void{
       if(current===lastPersisted){dirty=false;return;}
       const attempt=++revision;
       let payload:string;
-      const stamp=nextAutosaveTimestamp(lastStamp);
-      lastStamp=stamp;
+      // A retry is the same revision, not a newer edit. Keep its original
+      // timestamp even if recovery discovers a newer saved snapshot meanwhile.
+      if(!pendingStamp){pendingStamp=nextAutosaveTimestamp(lastStamp);lastStamp=pendingStamp;}
+      const stamp=pendingStamp;
       try{payload=autosavePayload(current,stamp);}
       catch{lastPersisted=null;status("failed");return;}
       dirty=false;
@@ -48,7 +51,7 @@ export function useAutosave():void{
     };
     const unsubscribe=useStudio.subscribe((state,prev)=>{
       if(state.doc===prev.doc||applyingRestore)return;
-      edited=true;dirty=true;revision++;retries=0;
+      edited=true;dirty=true;revision++;retries=0;pendingStamp=undefined;
       // Even an undo back to the original document must replace a newer save.
       lastPersisted=null;status("pending");
       if(timer)clearTimeout(timer);
