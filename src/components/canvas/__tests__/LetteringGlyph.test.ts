@@ -46,3 +46,12 @@ describe("ribbon canvas render dependencies", () => {
     expect(renderToStaticMarkup(createElement(LetteringGlyph, { ...props, allItems: [source] }))).toBe("");
   });
 });
+
+it("indexes large immutable canvas snapshots once for repeated bridge comparisons",()=>{
+  const others=Array.from({length:1100},(_,i)=>glyph("extra"+i,i*20));
+  const before=[source,target,...others];
+  const after=[source,target,...others.slice(1),{...others[0]!,x:999}];
+  const a={...props,allItems:before},b={...props,allItems:after};
+  for(let i=0;i<100;i++)expect(sameLetteringGlyphProps(a,b)).toBe(true);
+  expect(sameLetteringGlyphProps(a,{...b,allItems:[...after.filter(g=>g.id!==target.id),{...target,x:340}]})).toBe(false);
+});

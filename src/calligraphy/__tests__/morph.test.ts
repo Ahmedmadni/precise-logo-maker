@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createLettering, letteringSvg } from "../model";
-import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds } from "../morph";
+import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds, preciseGlyphBounds } from "../morph";
 import { glyphPointToWorld, outlineNodes } from "../pathEditor";
+import * as pathEditor from "../pathEditor";
 import { glyphMorphPatch } from "../morphJoinAnchors";
 
 const glyph = {
@@ -123,5 +124,33 @@ describe("manual join anchors follow a morphed outline",()=>{
     const neutral=glyphMorphPatch(item,item.pathData)!;
     expect(neutral.joinAnchors).toBe(item.joinAnchors);
     expect(glyphMorphPatch(item,"M0 0 L5 0")).toBeNull();
+  });
+});
+
+describe("weak glyph bounds cache",()=>{
+  it("reuses exact bounds for repeated geometry queries and invalidates edits",()=>{
+    const item={...glyph};
+    const parse=vi.spyOn(pathEditor,"parseOutline");
+    try{
+      const first=preciseGlyphBounds(item)!;
+      const calls=parse.mock.calls.length;
+      expect(calls).toBeGreaterThan(0);
+      expect(preciseGlyphBounds(item)).toEqual(first);
+      expect(parse.mock.calls.length).toBe(calls);
+      first.width=-1;
+      expect(preciseGlyphBounds(item)!.width).toBeGreaterThan(0);
+      item.rotation=32;
+      const expected=precisePathBounds(item.pathData,(x,y)=>glyphPointToWorld(item,x,y));
+      expect(preciseGlyphBounds(item)).toEqual(expected);
+      item.pathData="M0 0 L10 0 L10 10 Z";
+      expect(preciseGlyphBounds(item)).toEqual(precisePathBounds(item.pathData,(x,y)=>glyphPointToWorld(item,x,y)));
+    }finally{parse.mockRestore();}
+  });
+  it("handles invalid paths and independent immutable snapshots",()=>{
+    const invalid={...glyph,pathData:"invalid"};
+    expect(preciseGlyphBounds(invalid)).toBeNull();
+    expect(preciseGlyphBounds(invalid)).toBeNull();
+    const moved={...glyph,x:glyph.x+50};
+    expect(preciseGlyphBounds(moved)!.x-preciseGlyphBounds(glyph)!.x).toBeCloseTo(50,9);
   });
 });
