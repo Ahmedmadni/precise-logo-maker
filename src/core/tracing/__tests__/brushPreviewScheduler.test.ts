@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createBrushPreviewScheduler, createLatestFramePreview, createLatestFrameComputation, hasNewOutlinePointer, type BrushFrameClock } from "../brushPreviewScheduler";
 import { appendBrushSamples, vectorBrushOutline, DEFAULT_BRUSH, type BrushSample } from "../vectorBrush";
+import { applyHandle, constrainHandle } from "../../../editor/handles";
+import { nudgePathNodes } from "../../../editor/path-nodes";
+import type { Geometry, PathGeometry } from "../../geometry/types";
 
 function fakeClock() {
   let counter = 0;
@@ -245,5 +248,47 @@ describe("frame-batched glyph handle and body movement",()=>{
     expect(published).toEqual([]);
     preview.enqueue({x:1,y:2});preview.clear();
     expect(preview.finish()).toBeNull();
+  });
+});
+
+describe("frame-batched geometric editing",()=>{
+  it("commits the physical release endpoint on a constrained line before the next frame",()=>{
+    const frames=fakeClock(),published:Geometry[]=[];
+    const original:Geometry={kind:"line",a:{x:0,y:0},b:{x:10,y:0}};
+    const preview=createLatestFrameComputation<Geometry>(v=>published.push(v),frames.clock);
+    const input=(x:number,y:number)=>preview.enqueue(()=>applyHandle(original,"b",constrainHandle(original,"b",{x,y},{angleStep:45,lengthStep:5})));
+    for(let i=0;i<100;i++)input(10+i,1);
+    frames.tick();
+    input(30,30);
+    const final=preview.finish();
+    expect(final).toEqual(applyHandle(original,"b",constrainHandle(original,"b",{x:30,y:30},{angleStep:45,lengthStep:5})));
+    expect(final).not.toEqual(published[0]);
+    expect(original.b).toEqual({x:10,y:0});
+    frames.tick();
+    expect(published).toHaveLength(1);
+  });
+  it("moves selected nodes and their Bézier controls once per frame, using the original geometry",()=>{
+    const frames=fakeClock(),published:PathGeometry[]=[];
+    const source:PathGeometry={kind:"path",closed:false,points:[{x:0,y:0},{x:20,y:0},{x:40,y:0}],cubicSegments:[{control1:{x:5,y:4},control2:{x:15,y:4}},{control1:{x:25,y:4},control2:{x:35,y:4}}]};
+    const preview=createLatestFrameComputation<PathGeometry>(v=>published.push(v),frames.clock);
+    let computations=0;
+    for(let i=0;i<100;i++)preview.enqueue(()=>{computations++;return nudgePathNodes(source,[1],i,10);});
+    frames.tick();
+    expect(computations).toBe(1);
+    expect(published[0]).toEqual(nudgePathNodes(source,[1],99,10));
+    preview.enqueue(()=>nudgePathNodes(source,[1],110,20));
+    expect(preview.finish()).toEqual(nudgePathNodes(source,[1],110,20));
+    expect(source.points[1]).toEqual({x:20,y:0});
+    frames.tick();expect(published).toHaveLength(1);
+  });
+  it("cancels a queued group edit on source replacement",()=>{
+    const frames=fakeClock(),published:Geometry[]=[];
+    const source:Geometry={kind:"line",a:{x:0,y:0},b:{x:10,y:0}};
+    let current:Geometry=source;
+    const preview=createLatestFrameComputation<Geometry>(v=>published.push(v),frames.clock);
+    preview.enqueue(()=>current===source?applyHandle(source,"b",{x:20,y:20}):null);
+    current={...source,b:{x:50,y:50}};
+    expect(preview.finish()).toBeNull();
+    frames.tick();expect(published).toEqual([]);
   });
 });
