@@ -168,8 +168,15 @@ export const saveAutosave = (doc: DocumentState, payload?:string, savedAt=new Da
     window.localStorage.setItem(AUTOSAVE_KEY, payload ?? autosavePayload(doc,savedAt));
     return "full";
   } catch {
-    // A large reference picture can blow the storage quota. The drawing matters
-    // more than the tracing aid, so retry without it before giving up.
+    // A transient write failure should not discard the reference image.
+    // Try the full payload once more before falling back to drawing-only.
+    if (doc.reference != null) {
+      try {
+        window.localStorage.setItem(AUTOSAVE_KEY, payload ?? autosavePayload(doc,savedAt));
+        return "full";
+      } catch { /* quota or persistent storage failure */ }
+    }
+    // Prefer preserving the drawing if the full snapshot still cannot fit.
     // If no reference exists, a successful retry is still a complete save.
     try {
       const partial=doc.reference!=null;
