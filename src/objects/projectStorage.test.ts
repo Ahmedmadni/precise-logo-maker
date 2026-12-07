@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from "vitest";
-import {AUTOSAVE_KEY,autosavePayload,readLocalSnapshot,saveAutosave,saveLargeAutosave} from "./project";
+import {AUTOSAVE_KEY,autosavePayload,readLocalSnapshot,saveAutosave,saveLargeAutosave,loadLargeAutosave,preferLargeSnapshot} from "./project";
 import type {DocumentState} from "../store/studioStore";
 
 const stamp="2026-12-01T07:33:00.000Z";
@@ -64,5 +64,55 @@ describe("local autosave quota and write failures",()=>{
   it("reports unavailable IndexedDB without falsely claiming a save",async()=>{
     vi.stubGlobal("indexedDB",undefined);
     expect(await saveLargeAutosave(doc)).toBe(false);
+  });
+});
+
+/** Drive request and transaction events independently, as a WebView can. */
+function readDatabase(raw:unknown) {
+  const request={result:raw,onsuccess:null as (()=>void)|null,onerror:null as (()=>void)|null};
+  let ready!:()=>void;
+  const started=new Promise<void>(resolve=>{ready=resolve;});
+  const tx={oncomplete:null as (()=>void)|null,onabort:null as (()=>void)|null,onerror:null as (()=>void)|null,
+    objectStore:()=>({get:()=>{ready();return request;}})};
+  const db={transaction:()=>tx,close:vi.fn(),onclose:null as (()=>void)|null,onversionchange:null as (()=>void)|null};
+  const open={result:db,onsuccess:null as (()=>void)|null};
+  vi.stubGlobal("indexedDB",{open:()=>{queueMicrotask(()=>open.onsuccess?.());return open;}});
+  return {request,tx,started,close:()=>db.onclose?.()};
+}
+describe("IndexedDB recovery transaction integrity",()=>{
+  it("waits for completion and restores the full reference over an equal-time partial snapshot",async()=>{
+    const fake=readDatabase(autosavePayload(withReference,stamp));
+    try {
+      let resolved=false;
+      const pending=loadLargeAutosave().then(value=>{resolved=true;return value;});
+      await fake.started;
+      fake.request.onsuccess?.();
+      await Promise.resolve();
+      expect(resolved).toBe(false);
+      fake.tx.oncomplete?.();
+      const large=await pending;
+      expect(large).toEqual({document:withReference,savedAt:stamp,partial:false});
+      expect(preferLargeSnapshot({document:doc,savedAt:stamp,partial:true},large)).toBe(true);
+    } finally {fake.close();}
+  });
+  it("discards a successful request if its transaction aborts",async()=>{
+    const fake=readDatabase(autosavePayload(withReference,stamp));
+    try {
+      const pending=loadLargeAutosave();
+      await fake.started;
+      fake.request.onsuccess?.();
+      fake.tx.onabort?.();
+      expect(await pending).toBeNull();
+    } finally {fake.close();}
+  });
+  it("rejects corrupted records even after a completed transaction",async()=>{
+    const fake=readDatabase("{broken");
+    try {
+      const pending=loadLargeAutosave();
+      await fake.started;
+      fake.request.onsuccess?.();
+      fake.tx.oncomplete?.();
+      expect(await pending).toBeNull();
+    } finally {fake.close();}
   });
 });
