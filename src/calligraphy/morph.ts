@@ -149,16 +149,24 @@ export function precisePathBounds(path:string,world:(x:number,y:number)=>Coordin
   const roots=(p:number[]):number[]=>{
     const [a,b,c,d]=p;
     if(a===undefined||b===undefined||c===undefined)return [];
+    // Work with adjacent differences, not absolute positions. Normalizing
+    // the derivative keeps tiny curves and translated glyphs well conditioned.
+    const first=b-a,second=c-b,third=d===undefined?0:d-c;
+    const scale=Math.max(Math.abs(first),Math.abs(second),Math.abs(third));
+    if(!Number.isFinite(scale)||scale===0)return [];
+    const u=first/scale,v=second/scale,w=third/scale;
     if(d===undefined) {
-      const denominator=a-2*b+c;
-      return Math.abs(denominator)<1e-10?[]:[(a-b)/denominator];
+      const denominator=v-u;
+      return denominator===0?[]:[-u/denominator];
     }
-    const A=-a+3*b-3*c+d,B=2*(a-2*b+c),C=b-a;
-    if(Math.abs(A)<1e-10)return Math.abs(B)<1e-10?[]:[-C/B];
+    const A=(w-v)-(v-u),B=2*(v-u),C=u;
+    if(A===0)return B===0?[]:[-C/B];
     const disc=B*B-4*A*C;
     if(disc<0)return [];
     const s=Math.sqrt(disc);
-    return [(-B-s)/(2*A),(-B+s)/(2*A)];
+    // Stable quadratic formula avoids cancellation of the smaller root.
+    const q=-0.5*(B+(B>=0?s:-s));
+    return q===0?[-B/(2*A)]:[q/A,C/q];
   };
   let cursor:CoordinatePair|null=null, origin:CoordinatePair|null=null;
   for(const seg of segments){
