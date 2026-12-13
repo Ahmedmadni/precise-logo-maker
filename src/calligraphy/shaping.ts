@@ -75,24 +75,38 @@ export async function composeArabicOutlines(options: ComposeOptions): Promise<Le
  */
 export function shapeArabicWithFont(font: Font, options: ComposeOptions): LetteringItem[] {
   const phrase = options.phrase.normalize("NFC").trim();
-  const words = phrase.split(/\s+/).filter(Boolean);
+  // Preserve explicit whitespace between words. Collapsing it changes the
+  // intended spacing of names, titles and manually balanced calligraphy.
+  const tokens = phrase.split(/(\s+)/u).filter(Boolean);
+  const words = tokens.filter((token) => !/^\s+$/u.test(token));
   if (!words.length || words.length > 30) throw new Error("اكتب عبارة من كلمة واحدة إلى 30 كلمة.");
   const units = font.unitsPerEm || 1000;
   const s = options.size / units;
   const features = options.alternateFeatures?.length
     ? options.alternateFeatures : options.alternateFeature ? [options.alternateFeature] : undefined;
-  const runs = words.map((word) => {
-    const run = font.layout(word, features, "arab", "ARA", "rtl");
-    if (!run.glyphs?.length || run.glyphs.length !== run.positions?.length) {
-      throw new Error("تعذر تشكيل الكلمة بهذا الخط: " + word);
+  const runs = tokens.map((token) => {
+    if (/^\s+$/u.test(token)) {
+      // Tabs and line breaks are intentionally treated as spacing here:
+      // multi-line artwork needs a separate baseline/layout model.
+      const spaceWidth = font.layout(" ").positions.reduce((sum, p) => sum + p.xAdvance, 0) || units * 0.27;
+      return { word: "", run: null, width: Array.from(token).reduce(
+        (sum, char) => sum + (char === "\t" ? 4 : 1) * spaceWidth, 0),
+      };
     }
-    return { word, run, width: run.positions.reduce((sum, p) => sum + p.xAdvance, 0) };
+    const run = font.layout(token, features, "arab", "ARA", "rtl");
+    if (!run.glyphs?.length || run.glyphs.length !== run.positions?.length) {
+      throw new Error("تعذر تشكيل الكلمة بهذا الخط: " + token);
+    }
+    return { word: token, run, width: run.positions.reduce((sum, p) => sum + p.xAdvance, 0) };
   });
-  const space = font.layout(" ").positions.reduce((sum, p) => sum + p.xAdvance, 0) || units * 0.27;
-  const totalWidth = runs.reduce((sum, entry) => sum + entry.width, 0) + (runs.length - 1) * space;
+  const totalWidth = runs.reduce((sum, entry) => sum + entry.width, 0);
   let rightEdge = totalWidth / 2;
   const output: LetteringItem[] = [];
   for (const { word, run, width } of runs) {
+    if (!run) {
+      rightEdge -= width;
+      continue;
+    }
     // Fontkit reverses the shaped RTL run into visual LTR order. Word 0 must
     // remain the rightmost Arabic word, but glyphs inside it advance LTR.
     let cursor = rightEdge - width;
@@ -117,7 +131,7 @@ export function shapeArabicWithFont(font: Font, options: ComposeOptions): Letter
       }
       cursor += pos.xAdvance;
     }
-    rightEdge -= width + space;
+    rightEdge -= width;
   }
   if (!output.length) throw new Error("لا يحتوي الخط المختار على رسومات لهذه العبارة.");
   return output;
