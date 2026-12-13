@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { glyphTransformHandles } from "../GlyphTransformHandles";
+import { glyphTransformHandles, nearestGlyphHandle } from "../GlyphTransformHandles";
 import { createLettering } from "../../../calligraphy/model";
 
 describe("touch glyph transform handles", () => {
@@ -44,6 +44,16 @@ describe("touch glyph transform handles", () => {
     expect(get("bend-up").axis).toBe("bendY");
     expect(get("bend-up").y).toBeLessThan(get("extend-up").y);
     expect(get("bend-down").y).toBeGreaterThan(get("extend-down").y);
+  });
+  it("selects the closest grip even when touch targets overlap at low zoom", () => {
+    const handles = glyphTransformHandles(glyph);
+    for (const zoom of [0.25, 0.5, 1, 2]) {
+      for (const handle of handles) {
+        expect(nearestGlyphHandle(handles, handle, zoom)?.edge).toBe(handle.edge);
+      }
+    }
+    expect(nearestGlyphHandle(handles, { x: -10000, y: -10000 }, 1)).toBeUndefined();
+    expect(nearestGlyphHandle(handles, handles[0], 0)).toBeUndefined();
   });
   it("does not show invalid transforms for text drafts or missing outlines", () => {
     expect(glyphTransformHandles(createLettering(0, 0))).toEqual([]);
