@@ -44,6 +44,30 @@ describe("real OpenType Arabic outlines", () => {
     expect(Math.max(...rightWord.map((g) => g.x))).toBeGreaterThan(Math.max(...leftWord.map((g) => g.x)));
   });
 
+  it("preserves intentional multiple spaces while keeping RTL word grouping", () => {
+    const single = shapeArabicWithFont(font, { ...opts, phrase: "بسم الله" });
+    const double = shapeArabicWithFont(font, { ...opts, phrase: "بسم  الله" });
+    const rightmost = (glyphs: typeof single, word: string) =>
+      Math.max(...glyphs.filter((g) => g.sourceText === word).map((g) => g.x));
+    expect(double.filter((g) => g.sourceText === "بسم")).toHaveLength(
+      single.filter((g) => g.sourceText === "بسم").length,
+    );
+    expect(rightmost(double, "بسم") - rightmost(double, "الله")).toBeGreaterThan(
+      rightmost(single, "بسم") - rightmost(single, "الله"),
+    );
+    expect(new Set(double.map((g) => g.groupId)).size).toBe(2);
+  });
+
+  it("preserves tab spacing as a deliberate larger word gap", () => {
+    const spaced = shapeArabicWithFont(font, { ...opts, phrase: "بسم الله" });
+    const tabbed = shapeArabicWithFont(font, { ...opts, phrase: "بسم\tالله" });
+    const range = (glyphs: typeof spaced) => {
+      const xs = glyphs.map((g) => g.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(range(tabbed)).toBeGreaterThan(range(spaced));
+  });
+
   it("positions combining vowel marks by OpenType layout rather than isolating Unicode letters", () => {
     const withMarks = shapeArabicWithFont(font, opts);
     const withoutMarks = shapeArabicWithFont(font, { ...opts, phrase: "سلام" });
