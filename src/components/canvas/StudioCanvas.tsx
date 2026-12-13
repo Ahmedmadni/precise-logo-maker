@@ -54,7 +54,7 @@ import { ribbonHandleDragPatch, ribbonHandleGeometry, type RibbonHandleId } from
 import { moveOutlineContour, positionJoinAnchor, type JoinSide } from "../../calligraphy/contourComposer";
 import { CalligraphyGuides } from "./CalligraphyGuides";
 import { defaultCalligraphyGuides } from "../../calligraphy/harakaAnchoring";
-import { GlyphTransformHandles, glyphTransformHandles } from "./GlyphTransformHandles";
+import { GlyphTransformHandles, glyphTransformHandles, nearestGlyphHandle } from "./GlyphTransformHandles";
 import { touchPair, pinchView, shouldIgnorePalmContact, shouldPrioritizeStylus, type PinchSnapshot } from "./touchGestures";
 import { CanvasZoomControls } from "./CanvasZoomControls";
 import { GlyphOverlapPicker } from "./GlyphOverlapPicker";
@@ -725,7 +725,7 @@ export function StudioCanvas() {
       const edge = resizeNode?.getAttribute("data-glyph-handle");
       const glyph = doc.lettering?.find((item) => item.id === selectedLetteringId);
       if (glyph?.kind === "outline" && edge && glyph.pathData) {
-        const marker = glyphTransformHandles(glyph).find((h) => h.edge === edge);
+        const marker = nearestGlyphHandle(glyphTransformHandles(glyph), world, view.zoom);
         const points = outlineNodes(glyph.pathData);
         if (marker && points.length) {
           const vals = points.map((p) => marker.axis === "scaleX" ? p.x : p.y);
