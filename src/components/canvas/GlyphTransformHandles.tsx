@@ -1,8 +1,8 @@
 import type { LetteringItem } from "../../calligraphy/model";
 import { outlineNodes, glyphPointToWorld } from "../../calligraphy/pathEditor";
 
-export type GlyphHandleAxis = "scaleX" | "scaleY" | "rotation" | "extend";
-export type GlyphHandleEdge = "right" | "left" | "top" | "bottom" | "rotate" | "extend" | "extend-left";
+export type GlyphHandleAxis = "scaleX" | "scaleY" | "rotation" | "extend" | "extendY";
+export type GlyphHandleEdge = "right" | "left" | "top" | "bottom" | "rotate" | "extend" | "extend-left" | "extend-up" | "extend-down";
 export interface GlyphHandle { edge: GlyphHandleEdge; x: number; y: number; axis: GlyphHandleAxis; side: number; }
 
 /** Controls follow the outline's own rotated axes, not a misleading viewport rectangle. */
@@ -22,6 +22,8 @@ export function glyphTransformHandles(item: LetteringItem): GlyphHandle[] {
     { edge: "bottom", x: midX, y: minY, axis: "scaleY", side: 1 },
     { edge: "extend", x: maxX + fontOffset * 2, y: midY, axis: "extend", side: 1 },
     { edge: "extend-left", x: minX - fontOffset * 2, y: midY, axis: "extend", side: -1 },
+    { edge: "extend-up", x: midX, y: maxY + fontOffset * 3, axis: "extendY", side: 1 },
+    { edge: "extend-down", x: midX, y: minY - fontOffset * 2, axis: "extendY", side: -1 },
     { edge: "rotate", x: midX, y: maxY + fontOffset, axis: "rotation", side: 1 },
   ];
   return specs.map((spec) => {
@@ -42,11 +44,11 @@ export function GlyphTransformHandles({ item, zoom }: { item: LetteringItem; zoo
       {handles.map((handle) => (
         <g key={handle.edge} data-glyph-handle={handle.edge}
           className={handle.axis === "rotation" ? "cursor-grab" : "cursor-nwse-resize"}>
-          <title>{handle.axis === "extend" ? (handle.side === 1 ? "مد موضعي لليمين" : "مد موضعي لليسار") : handle.edge}</title>
+          <title>{handle.axis === "extend" ? (handle.side === 1 ? "مد موضعي لليمين" : "مد موضعي لليسار") : handle.axis === "extendY" ? (handle.side === 1 ? "مد موضعي للأعلى" : "مد موضعي للأسفل") : handle.edge}</title>
           <circle cx={handle.x} cy={handle.y} r={19 / zoom} fill="transparent"
             stroke="none" pointerEvents="all" />
           <circle cx={handle.x} cy={handle.y} r={6 / zoom}
-            fill={handle.axis === "extend" ? "#65c98a" : handle.axis === "rotation" ? "#40bfbf" : "#d1a95e"}
+            fill={handle.axis === "extend" || handle.axis === "extendY" ? "#65c98a" : handle.axis === "rotation" ? "#40bfbf" : "#d1a95e"}
             stroke="#111111" strokeWidth={1.5 / zoom} pointerEvents="none" />
         </g>
       ))}
