@@ -36,7 +36,7 @@ import {lassoHits,combineLassoSelection,lassoNodeIndices,combineNodeSelection,ty
 import { createLettering, type LetteringItem } from "../../calligraphy/model";
 import { applyLetteringPatch } from "../../calligraphy/letteringPatch";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
-import {preciseGlyphBounds, morphOutline} from "../../calligraphy/morph";
+import {preciseGlyphBounds, morphOutline, bendOutline} from "../../calligraphy/morph";
 import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
 import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
@@ -219,7 +219,7 @@ export function StudioCanvas() {
     geometry: NonNullable<ReturnType<typeof ribbonHandleGeometry>>;
   } | null>(null);
   const scaleDragRef = useRef<{
-    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY"; side: number;
+    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY"; side: number;
     value: number; dimension: number; rotation: number; pivot: Point;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
@@ -885,17 +885,19 @@ export function StudioCanvas() {
           const delta=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0))*180/Math.PI;
           return {id:scale.id,patch:{rotation:Math.max(-180,Math.min(180,scale.value+delta))}};
         }
-        if(scale.axis==="extend"||scale.axis==="extendY"){
+        if(scale.axis==="extend"||scale.axis==="extendY"||scale.axis==="bendX"||scale.axis==="bendY"){
           const item=gesture.source?.find(entry=>entry.id===scale.id);
           if(!item?.pathData)return null;
           const start=worldToGlyphPoint(item,scale.start.x,scale.start.y);
           const end=worldToGlyphPoint(item,world.x,world.y);
           if(!start||!end)return null;
-          const vertical=scale.axis==="extendY";
+          const bend=scale.axis==="bendX"||scale.axis==="bendY";
+           const vertical=scale.axis==="extendY"||scale.axis==="bendY";
           const delta=vertical?end.y-start.y:end.x-start.x;
           const amount=Math.max(-2000,Math.min(2000,delta*scale.side));
           const direction=vertical?(scale.side===1?"up":"down"):(scale.side===1?"right":"left");
-          const path=morphOutline(item.pathData,direction,amount,"gradual","outer-half");
+          const transverse=vertical?end.x-start.x:end.y-start.y;
+           const path=bend?bendOutline(item.pathData,direction,Math.max(-2000,Math.min(2000,transverse))):morphOutline(item.pathData,direction,amount,"gradual","outer-half");
           const patch=path?glyphMorphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
