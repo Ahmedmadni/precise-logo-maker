@@ -53,7 +53,7 @@ describe("touch glyph transform handles", () => {
       }
     }
     expect(nearestGlyphHandle(handles, { x: -10000, y: -10000 }, 1)).toBeUndefined();
-    expect(nearestGlyphHandle(handles, handles[0], 0)).toBeUndefined();
+    expect(nearestGlyphHandle(handles, { x: 0, y: 0 }, 0)).toBeUndefined();
   });
   it("does not show invalid transforms for text drafts or missing outlines", () => {
     expect(glyphTransformHandles(createLettering(0, 0))).toEqual([]);
