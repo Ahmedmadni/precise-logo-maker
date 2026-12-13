@@ -16,6 +16,15 @@ Create high-quality, editable Arabic wordmarks and calligraphy rather than relyi
 
 ## P1 — Calligrapher-controlled lettering
 
+Manual creation from a blank canvas is the primary workflow; templates and AI suggestions are optional and lower priority. Provide dedicated contextual workspaces for Thuluth, Diwani/Jali Diwani, and Kufic/logo design, sharing the existing vector engine.
+
+- [ ] Direct pointer and touch handles for horizontal/vertical stretch, bend, slant and regional head/body/tail deformation; numeric controls are optional companions. Prefer broad deformation over node editing, retaining node editing as an advanced option.
+- [ ] Use original geometry as the gesture baseline, transform screen coordinates to artboard coordinates, preview at frame cadence, commit one undo entry on release, restore on cancel, and preserve attached marks and pinned joins where supported. Test zoom, RTL, touch cancellation and repeated undo/reopen.
+- [ ] Distinguish geometric union/intersection/subtract/XOR/divide from visual overlap styling. Reuse existing boolean operations rather than creating parallel engines. Support selectable overlap gaps and front/back ordering, including transparent knockout rather than painting the canvas color.
+- [ ] Support independent fill and outline colors, width, inside/outside/center alignment, double outlines and hollow lettering. Validate holes, transparent backgrounds, SVG export, saved project reopen and undo. Do not claim true offsets or knockout until vector geometry/export tests pass.
+- [ ] Acceptance: starting with arbitrary Arabic text, manually stretch and bend a letter with a pointer, arrange overlapping words, apply a contrasting outline or transparent separation, save/reopen and export without visual drift. Repeat on touch devices.
+
+
 - [ ] Build a clear contextual Arabic workflow (Type → Choose font/alternate → Convert to outlines → Arrange → Connect → Diacritics → Export).
 - [ ] Offer independent letter and word spacing, baseline offsets, tangents, stroke widths, and reliable manual joins with preview/revert.
 - [ ] Include safety constraints for joins and contours: prevent self-intersections when practical, preserve intentional holes, support inspection and undo.
