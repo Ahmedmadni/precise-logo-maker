@@ -14,7 +14,10 @@ describe("touch glyph transform handles", () => {
     const top = handles.find((h) => h.edge === "top")!;
     const bottom = handles.find((h) => h.edge === "bottom")!;
     const rotate = handles.find((h) => h.edge === "rotate")!;
-    expect(handles).toHaveLength(5);
+    expect(handles).toHaveLength(6);
+    const extend = handles.find((h) => h.edge === "extend")!;
+    expect(extend.axis).toBe("extend");
+    expect(extend.x).toBeGreaterThan(right.x);
     expect(right.x).toBeGreaterThan(left.x);
     expect(top.y).toBeLessThan(bottom.y);
     expect(rotate.y).toBeLessThan(top.y);
