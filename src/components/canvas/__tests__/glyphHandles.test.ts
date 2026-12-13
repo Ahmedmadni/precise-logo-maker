@@ -14,7 +14,7 @@ describe("touch glyph transform handles", () => {
     const top = handles.find((h) => h.edge === "top")!;
     const bottom = handles.find((h) => h.edge === "bottom")!;
     const rotate = handles.find((h) => h.edge === "rotate")!;
-    expect(handles).toHaveLength(9);
+    expect(handles).toHaveLength(13);
     const extend = handles.find((h) => h.edge === "extend")!;
     expect(extend.axis).toBe("extend");
     expect(extend.x).toBeGreaterThan(right.x);
@@ -33,6 +33,17 @@ describe("touch glyph transform handles", () => {
     expect(right.x).toBeGreaterThan(left.x);
     expect(top.y).toBeLessThan(bottom.y);
     expect(rotate.y).toBeLessThan(top.y);
+  });
+  it("places bend grips beyond the regional stretch grips", () => {
+    const handles = glyphTransformHandles(glyph);
+    const get = (edge: string) => handles.find(h => h.edge === edge)!;
+    expect(get("bend-right").axis).toBe("bendX");
+    expect(get("bend-left").side).toBe(-1);
+    expect(get("bend-right").x).toBeGreaterThan(get("extend").x);
+    expect(get("bend-left").x).toBeLessThan(get("extend-left").x);
+    expect(get("bend-up").axis).toBe("bendY");
+    expect(get("bend-up").y).toBeLessThan(get("extend-up").y);
+    expect(get("bend-down").y).toBeGreaterThan(get("extend-down").y);
   });
   it("does not show invalid transforms for text drafts or missing outlines", () => {
     expect(glyphTransformHandles(createLettering(0, 0))).toEqual([]);
