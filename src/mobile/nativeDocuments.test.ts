@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Buffer } from "node:buffer";
 import type { DocumentState } from "../store/studioStore";
-import { exportAndroidPng, exportAndroidSvg, openAndroidProject, openAndroidReferenceImage, saveAndroidProject } from "./nativeDocuments";
+import { exportAndroidPng, exportAndroidSvg, openAndroidProject, openAndroidReferenceImage, saveAndroidProject, saveAndroidExportFile } from "./nativeDocuments";
 
 const bridge = vi.hoisted(() => ({
   saveFile: vi.fn(),
@@ -101,6 +101,17 @@ describe("Android document bridge", () => {
     expect(payload?.mimeType).toBe("image/svg+xml");
     expect(Buffer.from(payload?.base64 ?? "", "base64").toString("utf8")).toContain("<svg");
     expect(bridge.buildSvgDocument).toHaveBeenCalledWith(doc(), { background: false });
+  });
+
+  it("saves a prepared PDF with its proper name and MIME type and preserves cancellation", async () => {
+    const file = new File(["%PDF-1.7"], "logo.pdf", { type: "application/pdf" });
+    bridge.saveFile.mockResolvedValueOnce({ saved: true }).mockResolvedValueOnce({ cancelled: true });
+    expect(await saveAndroidExportFile(file)).toBe(true);
+    const payload = bridge.saveFile.mock.calls[0]?.[0];
+    expect(payload?.filename).toBe("logo.pdf");
+    expect(payload?.mimeType).toBe("application/pdf");
+    expect(Buffer.from(payload?.base64 ?? "", "base64").toString("utf8")).toBe("%PDF-1.7");
+    expect(await saveAndroidExportFile(file)).toBe(false);
   });
 
   it("exports PNG using the shared rasterizer and reports picker cancellation", async () => {

@@ -50,6 +50,11 @@ async function saveBlob(blob: Blob, filename: string, mimeType: string): Promise
 export async function saveAndroidProject(doc: DocumentState): Promise<boolean> {
   return saveBlob(new Blob([serializeProject(doc)], { type: "application/json" }), "design.logo", "application/json");
 }
+/** Save prepared PDF or editable project through the same Android document picker. */
+export async function saveAndroidExportFile(file: File): Promise<boolean> {
+  if (file.type !== "application/pdf" && file.type !== "application/json") throw new Error("Unsupported export file type");
+  return saveBlob(file, file.name, file.type);
+}
 export async function exportAndroidSvg(doc: DocumentState, filename: string, options: ExportOptions): Promise<boolean> {
   return saveBlob(new Blob([buildSvgDocument(doc, options)], { type: "image/svg+xml" }), filename, "image/svg+xml");
 }

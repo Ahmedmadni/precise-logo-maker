@@ -14,3 +14,4 @@
 - Package Android from the standalone `mobile/` entry into `mobile-dist` without `server.url`; server-backed AI remains website-only. Install the native SAF plugin using `node scripts/install-native-documents.mjs` after `cap add android` and before `cap sync android`.
 - Flush local autosave on page hide and backgrounding so mobile lifecycle transitions do not lose pending edits.
 - Keep explicit Unicode text editing helpers pure and use the shared mark catalog for typing and standalone vector marks so both writing workflows offer the same symbols.
+- Share PDF and editable-project export controls between web and standalone mobile; generate PDFs from the shared artwork-only rasterizer and deliver prepared files on a separate click to preserve mobile user activation.

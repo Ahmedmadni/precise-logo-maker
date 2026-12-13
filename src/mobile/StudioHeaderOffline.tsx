@@ -12,6 +12,8 @@ import { artboardWorldBounds, useStudio } from "../store/studioStore";
 import { useLangStore } from "../i18n";
 import { nativeDocumentsAvailable, saveAndroidProject, exportAndroidSvg, exportAndroidPng, openAndroidProject, openAndroidReferenceImage } from "./nativeDocuments";
 import type { StudioAppearance } from "./studioAppearance";
+import { LogoShareExports } from "../components/toolbar/LogoShareExports";
+import { saveAndroidExportFile } from "./nativeDocuments";
 
 
 type Menu = "file" | "view" | "export" | null;
@@ -273,6 +275,7 @@ export function StudioHeaderOffline({
               {busy ? tr("جار التصدير...", "Exporting...") : "PNG"}
               <Download className="h-5 w-5" />
             </button>
+            <LogoShareExports lang={lang} background={!transparent} disabled={busy} {...(nativeFiles ? { nativeSave: saveAndroidExportFile } : {})} />
           </div>}
           {error && <p className="mt-2 rounded-lg border border-destructive/50 p-2 text-xs text-destructive" role="alert">{error}</p>}
         </div>

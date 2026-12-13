@@ -23,3 +23,8 @@ Implementation order for the contextual editor UI. Do not remove existing vector
 ### Release gates
 
 Do not mark the phase complete until the same design can be edited, saved, reopened, and exported on desktop and Android. Avoid claiming native offline support solely from the presence of bundled assets: confirm the installed APK actually works without network access.
+
+## Logo sharing exports
+- [x] Add high-resolution PDF generation and download to website and standalone phone editor.
+- [x] Add editable .logo export and available-device file sharing in the export menu.
+- [x] Verify PDF appearance, project reopening, tests and standalone mobile package: web and 390px offline-editor downloads passed; both PDF pages visually checked; 849 tests passed. Native picker contract tested, but physical Android sharing remains unverified and the APK was not rebuilt.

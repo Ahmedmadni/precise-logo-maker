@@ -11,6 +11,7 @@ import { fitBounds } from "../../core/coordinates/view";
 import { artboardWorldBounds, useStudio } from "../../store/studioStore";
 import { useLangStore } from "../../i18n";
 import { AiConstructionDialog } from "../ai/AiConstructionDialog";
+import { LogoShareExports } from "./LogoShareExports";
 
 type Menu = "file" | "view" | "export" | null;
 const action = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent";
@@ -202,6 +203,7 @@ export function StudioHeader({ onProjectOpened }: { onProjectOpened?: (hasKelkGl
               {busy ? tr("جار التصدير...", "Exporting...") : "PNG"}
               <Download className="h-5 w-5" />
             </button>
+            <LogoShareExports lang={lang} background={!transparent} disabled={busy} />
           </div>}
           {error && <p className="mt-2 rounded-lg border border-destructive/50 p-2 text-xs text-destructive" role="alert">{error}</p>}
         </div>
