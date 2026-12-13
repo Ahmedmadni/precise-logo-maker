@@ -2,7 +2,7 @@ import type { LetteringItem } from "../../calligraphy/model";
 import { outlineNodes, glyphPointToWorld } from "../../calligraphy/pathEditor";
 
 export type GlyphHandleAxis = "scaleX" | "scaleY" | "rotation" | "extend";
-export type GlyphHandleEdge = "right" | "left" | "top" | "bottom" | "rotate" | "extend";
+export type GlyphHandleEdge = "right" | "left" | "top" | "bottom" | "rotate" | "extend" | "extend-left";
 export interface GlyphHandle { edge: GlyphHandleEdge; x: number; y: number; axis: GlyphHandleAxis; side: number; }
 
 /** Controls follow the outline's own rotated axes, not a misleading viewport rectangle. */
@@ -21,6 +21,7 @@ export function glyphTransformHandles(item: LetteringItem): GlyphHandle[] {
     { edge: "top", x: midX, y: maxY, axis: "scaleY", side: -1 },
     { edge: "bottom", x: midX, y: minY, axis: "scaleY", side: 1 },
     { edge: "extend", x: maxX + fontOffset * 2, y: midY, axis: "extend", side: 1 },
+    { edge: "extend-left", x: minX - fontOffset * 2, y: midY, axis: "extend", side: -1 },
     { edge: "rotate", x: midX, y: maxY + fontOffset, axis: "rotation", side: 1 },
   ];
   return specs.map((spec) => {
@@ -41,7 +42,7 @@ export function GlyphTransformHandles({ item, zoom }: { item: LetteringItem; zoo
       {handles.map((handle) => (
         <g key={handle.edge} data-glyph-handle={handle.edge}
           className={handle.axis === "rotation" ? "cursor-grab" : "cursor-nwse-resize"}>
-          <title>{handle.axis === "extend" ? "مد موضعي لليمين مع حماية بداية الحرف" : handle.edge}</title>
+          <title>{handle.axis === "extend" ? (handle.side === 1 ? "مد موضعي لليمين" : "مد موضعي لليسار") : handle.edge}</title>
           <circle cx={handle.x} cy={handle.y} r={19 / zoom} fill="transparent"
             stroke="none" pointerEvents="all" />
           <circle cx={handle.x} cy={handle.y} r={6 / zoom}
