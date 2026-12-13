@@ -36,7 +36,8 @@ import {lassoHits,combineLassoSelection,lassoNodeIndices,combineNodeSelection,ty
 import { createLettering, type LetteringItem } from "../../calligraphy/model";
 import { applyLetteringPatch } from "../../calligraphy/letteringPatch";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
-import {preciseGlyphBounds} from "../../calligraphy/morph";
+import {preciseGlyphBounds, morphOutline} from "../../calligraphy/morph";
+import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
 import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
 import { moveLinkedCubicControl } from "../../calligraphy/handleCoupling";
@@ -218,7 +219,7 @@ export function StudioCanvas() {
     geometry: NonNullable<ReturnType<typeof ribbonHandleGeometry>>;
   } | null>(null);
   const scaleDragRef = useRef<{
-    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation"; side: number;
+    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend"; side: number;
     value: number; dimension: number; rotation: number; pivot: Point;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
@@ -883,6 +884,17 @@ export function StudioCanvas() {
           const a1=Math.atan2(world.y-scale.pivot.y,world.x-scale.pivot.x);
           const delta=Math.atan2(Math.sin(a1-a0),Math.cos(a1-a0))*180/Math.PI;
           return {id:scale.id,patch:{rotation:Math.max(-180,Math.min(180,scale.value+delta))}};
+        }
+        if(scale.axis==="extend"){
+          const item=gesture.source?.find(entry=>entry.id===scale.id);
+          if(!item?.pathData)return null;
+          const start=worldToGlyphPoint(item,scale.start.x,scale.start.y);
+          const end=worldToGlyphPoint(item,world.x,world.y);
+          if(!start||!end)return null;
+          const amount=Math.max(-2000,Math.min(2000,end.x-start.x));
+          const path=morphOutline(item.pathData,"right",amount,"gradual","outer-half");
+          const patch=path?glyphMorphPatch(item,path):null;
+          return patch?{id:item.id,patch}:null;
         }
         const theta=scale.rotation*Math.PI/180;
         const displacement=scale.axis==="scaleX"
