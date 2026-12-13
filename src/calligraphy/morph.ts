@@ -216,3 +216,34 @@ export function precisePathBounds(path:string,world:(x:number,y:number)=>Coordin
   if(![minX,minY,maxX,maxY].every(Number.isFinite))return null;
   return {x:minX,y:minY,width:maxX-minX,height:maxY-minY};
 }
+
+
+/** Bend the outer half transversely while keeping the opposite half fixed.
+ * This warps Bézier control points, not a true constant-width pen stroke.
+ */
+export function bendOutline(d: string, direction: MorphDirection, amount: number): string | null {
+  if (!Number.isFinite(amount) || Math.abs(amount) > 5000) return null;
+  const segments = parseOutline(d), nodes = outlineNodes(d);
+  if (!segments || !nodes.length) return null;
+  if (amount === 0) return d;
+  const horizontal = direction === "right" || direction === "left";
+  const positive = direction === "right" || direction === "up";
+  const axis = horizontal ? "x" : "y";
+  let min = Infinity, max = -Infinity;
+  for (const n of nodes) { min = Math.min(min, n[axis]); max = Math.max(max, n[axis]); }
+  const span = max - min;
+  if (!Number.isFinite(span) || span < 0.01) return null;
+  const displacement = Math.max(-span, Math.min(span, amount));
+  const warped = segments.map(segment => {
+    if (segment.cmd === "Z") return "Z";
+    const v = [...segment.values];
+    for (let i = 0; i < v.length; i += 2) {
+      const a = i + (horizontal ? 0 : 1), b = i + (horizontal ? 1 : 0);
+      const t = (v[a]! - min) / span;
+      const u = Math.max(0, Math.min(1, 2 * (positive ? t : 1 - t) - 1));
+      if (u > 0) v[b] = v[b]! + displacement * u * u;
+    }
+    return segment.cmd + v.map(serializeCoordinate).join(" ");
+  }).join(" ");
+  return warped.length <= 500_000 && parseOutline(warped) ? warped : null;
+}
