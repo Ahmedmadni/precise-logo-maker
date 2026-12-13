@@ -891,8 +891,8 @@ export function StudioCanvas() {
           const start=worldToGlyphPoint(item,scale.start.x,scale.start.y);
           const end=worldToGlyphPoint(item,world.x,world.y);
           if(!start||!end)return null;
-          const amount=Math.max(-2000,Math.min(2000,end.x-start.x));
-          const path=morphOutline(item.pathData,"right",amount,"gradual","outer-half");
+          const amount=Math.max(-2000,Math.min(2000,(end.x-start.x)*scale.side));
+          const path=morphOutline(item.pathData,scale.side===1?"right":"left",amount,"gradual","outer-half");
           const patch=path?glyphMorphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
