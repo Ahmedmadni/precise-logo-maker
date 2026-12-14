@@ -218,10 +218,10 @@ export function precisePathBounds(path:string,world:(x:number,y:number)=>Coordin
 }
 
 
-/** Bend the outer half transversely while keeping the opposite half fixed.
+/** Bend a selectable geometric region transversely while keeping the protected region fixed.
  * This warps Bézier control points, not a true constant-width pen stroke.
  */
-export function bendOutline(d: string, direction: MorphDirection, amount: number): string | null {
+export function bendOutline(d: string, direction: MorphDirection, amount: number, region: MorphRegion = "outer-half"): string | null {
   if (!Number.isFinite(amount) || Math.abs(amount) > 5000) return null;
   const segments = parseOutline(d), nodes = outlineNodes(d);
   if (!segments || !nodes.length) return null;
@@ -234,13 +234,14 @@ export function bendOutline(d: string, direction: MorphDirection, amount: number
   const span = max - min;
   if (!Number.isFinite(span) || span < 0.01) return null;
   const displacement = Math.max(-span, Math.min(span, amount));
+  const cutoff = region === "outer-third" ? 2 / 3 : region === "outer-half" ? 0.5 : 0;
   const warped = segments.map(segment => {
     if (segment.cmd === "Z") return "Z";
     const v = [...segment.values];
     for (let i = 0; i < v.length; i += 2) {
       const a = i + (horizontal ? 0 : 1), b = i + (horizontal ? 1 : 0);
       const t = (v[a]! - min) / span;
-      const u = Math.max(0, Math.min(1, 2 * (positive ? t : 1 - t) - 1));
+      const u = Math.max(0, Math.min(1, ((positive ? t : 1 - t) - cutoff) / (1 - cutoff)));
       if (u > 0) v[b] = v[b]! + displacement * u * u;
     }
     return segment.cmd + v.map(serializeCoordinate).join(" ");
