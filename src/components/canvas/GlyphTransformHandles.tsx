@@ -36,6 +36,21 @@ export function glyphTransformHandles(item: LetteringItem): GlyphHandle[] {
   });
 }
 
+/** Resolve overlapping touch targets by distance, not SVG paint order. */
+export function nearestGlyphHandle(handles: GlyphHandle[], point: { x: number; y: number }, zoom: number): GlyphHandle | undefined {
+  if (!Number.isFinite(zoom) || zoom <= 0) return undefined;
+  let best: GlyphHandle | undefined;
+  let distance = 19 / zoom;
+  for (const handle of handles) {
+    const d = Math.hypot(handle.x - point.x, handle.y - point.y);
+    if (d <= distance && (!best || d < distance)) {
+      best = handle;
+      distance = d;
+    }
+  }
+  return best;
+}
+
 /** Interactive on-canvas glyph handles are not rendered in exported SVG. */
 export function GlyphTransformHandles({ item, zoom }: { item: LetteringItem; zoom: number }) {
   const handles = glyphTransformHandles(item);
