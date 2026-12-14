@@ -36,7 +36,7 @@ import {lassoHits,combineLassoSelection,lassoNodeIndices,combineNodeSelection,ty
 import { createLettering, type LetteringItem } from "../../calligraphy/model";
 import { applyLetteringPatch } from "../../calligraphy/letteringPatch";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
-import {preciseGlyphBounds, morphOutline, bendOutline, type MorphRegion} from "../../calligraphy/morph";
+import {preciseGlyphBounds, morphOutline, bendOutline, deformOutlineRegion, type MorphRegion} from "../../calligraphy/morph";
 import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
 import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
@@ -218,10 +218,12 @@ export function StudioCanvas() {
     original: NonNullable<LetteringItem["ribbon"]>;
     geometry: NonNullable<ReturnType<typeof ribbonHandleGeometry>>;
   } | null>(null);
+  const [freeDeform, setFreeDeform] = useState(false);
+  const [deformRadius, setDeformRadius] = useState(300);
   const [bendRegion, setBendRegion] = useState<MorphRegion>("outer-half");
   const scaleDragRef = useRef<{
-    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY"; side: number;
-    value: number; dimension: number; rotation: number; pivot: Point; bendRegion: MorphRegion;
+    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform"; side: number;
+    value: number; dimension: number; rotation: number; pivot: Point; bendRegion: MorphRegion; radius?: number;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
   const handleGesture=useRef<{lastClient:Point;source:LetteringItem[]|undefined}|null>(null);
@@ -725,6 +727,11 @@ export function StudioCanvas() {
         ? target.closest("[data-glyph-handle]") : null;
       const edge = resizeNode?.getAttribute("data-glyph-handle");
       const glyph = doc.lettering?.find((item) => item.id === selectedLetteringId);
+      if (freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-free-deform]")) {
+        scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius};
+        beginHandleGesture(pt(e.clientX,e.clientY));
+        return;
+      }
       if (glyph?.kind === "outline" && edge && glyph.pathData) {
         const marker = nearestGlyphHandle(glyphTransformHandles(glyph), world, view.zoom);
         const points = outlineNodes(glyph.pathData);
@@ -880,6 +887,16 @@ export function StudioCanvas() {
       }
       if(scale){
         const dx=world.x-scale.start.x,dy=world.y-scale.start.y;
+        if(scale.axis==="deform"){
+          const item=gesture.source?.find(entry=>entry.id===scale.id);
+          if(!item?.pathData)return null;
+          const start=worldToGlyphPoint(item,scale.start.x,scale.start.y);
+          const end=worldToGlyphPoint(item,world.x,world.y);
+          if(!start||!end)return null;
+          const path=deformOutlineRegion(item.pathData,start,{x:end.x-start.x,y:end.y-start.y},scale.radius??300);
+          const patch=path?glyphMorphPatch(item,path):null;
+          return patch?{id:item.id,patch}:null;
+        }
         if(scale.axis==="rotation"){
           const a0=Math.atan2(scale.start.y-scale.pivot.y,scale.start.x-scale.pivot.x);
           const a1=Math.atan2(world.y-scale.pivot.y,world.x-scale.pivot.x);
@@ -1549,6 +1566,10 @@ export function StudioCanvas() {
             .map((item) => <GlyphJoinOverlay key={`join-${item.id}`}
               item={letteringPreview?.id === item.id ? { ...item, ...letteringPreview.patch } : item}
               zoom={view.zoom} />)}
+          {freeDeform && !lassoEnabled && !knifeTarget && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool==="select" && (doc.lettering??[]).filter(item=>item.id===selectedLetteringId&&item.kind==="outline").map(item=>{
+            const bounds=preciseGlyphBounds(item);
+            return bounds?<rect key={item.id} data-free-deform="true" x={bounds.x} y={bounds.y} width={Math.max(1,bounds.width)} height={Math.max(1,bounds.height)} fill="transparent" stroke="#a78bfa" strokeDasharray="4 4" className="cursor-crosshair"/>:null;
+          })}
           {/* Touch-accessible stretch and rotation handles; not exported. */}
           {!editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool === "select" && (doc.lettering ?? [])
             .filter((item) => item.id === selectedLetteringId && item.kind === "outline")
@@ -1759,6 +1780,8 @@ export function StudioCanvas() {
               <option value="whole">كامل المسار</option>
             </select>
           </label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>setFreeDeform(e.target.checked)}/> تشويه حر بالسحب</label>
+          {freeDeform&&<label className="block text-xs">نصف قطر التأثير: {deformRadius}<input aria-label="نصف قطر التأثير" type="range" min="50" max="1000" step="25" value={deformRadius} onChange={e=>setDeformRadius(Number(e.target.value))} className="w-full"/></label>}
         </div>}
       {lassoEnabled&&<div data-canvas-ui dir="rtl" className="absolute left-1/2 top-3 z-20 w-max max-w-[min(92%,24rem)] max-h-[calc(100%-1.5rem)] -translate-x-1/2 overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-border bg-card p-2 shadow-md" onPointerDown={e=>e.stopPropagation()} onPointerMove={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onPointerCancel={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
         <p className="px-1 py-1 text-xs">{guideLayer.edit?"اخرج من تحرير الأدلة أولًا.":lassoNotice||(glyphLasso?"حدد مراكز الحروف ثم اسحب حرفًا محددًا.":nodeLassoId?"حدد النقاط بالرسم حولها، ثم اسحب نقطة محددة.":"التحديد الحر: ارسم حول الأشكال")}</p>
