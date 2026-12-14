@@ -36,7 +36,7 @@ import {lassoHits,combineLassoSelection,lassoNodeIndices,combineNodeSelection,ty
 import { createLettering, type LetteringItem } from "../../calligraphy/model";
 import { applyLetteringPatch } from "../../calligraphy/letteringPatch";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
-import {preciseGlyphBounds, morphOutline, bendOutline} from "../../calligraphy/morph";
+import {preciseGlyphBounds, morphOutline, bendOutline, type MorphRegion} from "../../calligraphy/morph";
 import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
 import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
@@ -218,9 +218,10 @@ export function StudioCanvas() {
     original: NonNullable<LetteringItem["ribbon"]>;
     geometry: NonNullable<ReturnType<typeof ribbonHandleGeometry>>;
   } | null>(null);
+  const [bendRegion, setBendRegion] = useState<MorphRegion>("outer-half");
   const scaleDragRef = useRef<{
     id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY"; side: number;
-    value: number; dimension: number; rotation: number; pivot: Point;
+    value: number; dimension: number; rotation: number; pivot: Point; bendRegion: MorphRegion;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
   const handleGesture=useRef<{lastClient:Point;source:LetteringItem[]|undefined}|null>(null);
@@ -734,7 +735,7 @@ export function StudioCanvas() {
           const dimension = Math.max(1, width * glyph.size / (glyph.unitsPerEm || 1000) * Math.abs(currentScale));
           scaleDragRef.current = { id: glyph.id, start: world, axis: marker.axis,
             side: marker.side, value: marker.axis === "rotation" ? glyph.rotation : currentScale,
-            dimension, rotation: glyph.rotation, pivot: { x: glyph.x, y: glyph.y } };
+            dimension, bendRegion, rotation: glyph.rotation, pivot: { x: glyph.x, y: glyph.y } };
           beginHandleGesture(pt(e.clientX,e.clientY));
           return;
         }
@@ -897,7 +898,7 @@ export function StudioCanvas() {
           const amount=Math.max(-2000,Math.min(2000,delta*scale.side));
           const direction=vertical?(scale.side===1?"up":"down"):(scale.side===1?"right":"left");
           const transverse=vertical?end.x-start.x:end.y-start.y;
-           const path=bend?bendOutline(item.pathData,direction,Math.max(-2000,Math.min(2000,transverse))):morphOutline(item.pathData,direction,amount,"gradual","outer-half");
+           const path=bend?bendOutline(item.pathData,direction,Math.max(-2000,Math.min(2000,transverse)),scale.bendRegion):morphOutline(item.pathData,direction,amount,"gradual","outer-half");
           const patch=path?glyphMorphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
@@ -1745,6 +1746,20 @@ export function StudioCanvas() {
         </g>
       </svg>
       <CanvasZoomControls />
+      {!lassoEnabled && !knifeTarget && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool === "select" &&
+        doc.lettering?.some(item => item.id === selectedLetteringId && item.kind === "outline") &&
+        <div data-canvas-ui dir="rtl" className="absolute left-1/2 top-3 z-20 max-w-[90%] -translate-x-1/2 rounded-lg border border-border bg-card p-2 shadow-md"
+          onPointerDown={e=>e.stopPropagation()} onPointerMove={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onPointerCancel={e=>e.stopPropagation()}>
+          <label className="flex flex-wrap items-center gap-2 text-xs">
+            نطاق الثني
+            <select className="min-h-10 rounded border border-border bg-background px-2" value={bendRegion}
+              onChange={e=>setBendRegion(e.target.value as MorphRegion)}>
+              <option value="outer-half">النصف الخارجي</option>
+              <option value="outer-third">الثلث الخارجي</option>
+              <option value="whole">كامل المسار</option>
+            </select>
+          </label>
+        </div>}
       {lassoEnabled&&<div data-canvas-ui dir="rtl" className="absolute left-1/2 top-3 z-20 w-max max-w-[min(92%,24rem)] max-h-[calc(100%-1.5rem)] -translate-x-1/2 overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-border bg-card p-2 shadow-md" onPointerDown={e=>e.stopPropagation()} onPointerMove={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onPointerCancel={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
         <p className="px-1 py-1 text-xs">{guideLayer.edit?"اخرج من تحرير الأدلة أولًا.":lassoNotice||(glyphLasso?"حدد مراكز الحروف ثم اسحب حرفًا محددًا.":nodeLassoId?"حدد النقاط بالرسم حولها، ثم اسحب نقطة محددة.":"التحديد الحر: ارسم حول الأشكال")}</p>
         <div className="flex flex-wrap gap-1">
