@@ -248,3 +248,34 @@ export function bendOutline(d: string, direction: MorphDirection, amount: number
   }).join(" ");
   return warped.length <= 500_000 && parseOutline(warped) ? warped : null;
 }
+
+
+/** Move a broad circular region of an outline with smooth falloff.
+ * Coordinates and radius are in glyph-local font units. Outside points stay fixed.
+ */
+export function deformOutlineRegion(d: string, center: CoordinatePair, delta: CoordinatePair, radius: number): string | null {
+  if (![center.x, center.y, delta.x, delta.y, radius].every(Number.isFinite) || radius <= 0) return null;
+  const segments = parseOutline(d);
+  if (!segments?.length) return null;
+  if (delta.x === 0 && delta.y === 0) return d;
+  // Limit the displacement relative to radius to reduce local foldover.
+  const length = Math.hypot(delta.x, delta.y);
+  if (!Number.isFinite(length)) return null;
+  const scale = Math.min(1, radius * 0.5 / length);
+  let changed = false;
+  const warped = segments.map(segment => {
+    if (segment.cmd === "Z") return "Z";
+    const v = [...segment.values];
+    for (let i = 0; i < v.length; i += 2) {
+      const distance = Math.hypot(v[i]! - center.x, v[i + 1]! - center.y);
+      if (distance >= radius) continue;
+      const t = 1 - distance / radius;
+      const weight = t * t * (3 - 2 * t) * scale;
+      v[i] = v[i]! + delta.x * weight;
+      v[i + 1] = v[i + 1]! + delta.y * weight;
+      changed = true;
+    }
+    return segment.cmd + v.map(serializeCoordinate).join(" ");
+  }).join(" ");
+  return !changed ? d : warped.length <= 500_000 && parseOutline(warped) ? warped : null;
+}
