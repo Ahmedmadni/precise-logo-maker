@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createLettering, letteringSvg } from "../model";
-import { morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds, preciseGlyphBounds } from "../morph";
+import { bendOutline, morphOutline, morphGlyphPixels, centerLetteringAt, letteringGroupBounds, precisePathBounds, preciseGlyphBounds } from "../morph";
 import { glyphPointToWorld, outlineNodes } from "../pathEditor";
 import * as pathEditor from "../pathEditor";
 import { glyphMorphPatch } from "../morphJoinAnchors";
@@ -152,5 +152,16 @@ describe("weak glyph bounds cache",()=>{
     expect(preciseGlyphBounds(invalid)).toBeNull();
     const moved={...glyph,x:glyph.x+50};
     expect(preciseGlyphBounds(moved)!.x-preciseGlyphBounds(glyph)!.x).toBeCloseTo(50,9);
+  });
+});
+
+ describe("selectable bend regions", () => {
+  it("protects the inner two thirds in tip mode and preserves the default half mode", () => {
+    const path = "M0 0 L50 0 L60 0 L100 0 Z";
+    const tip = outlineNodes(bendOutline(path, "right", 20, "outer-third")!);
+    expect(tip[2]?.y).toBe(0);
+    expect(tip[3]?.y).toBe(20);
+    expect(bendOutline(path, "right", 20)).toBe(bendOutline(path, "right", 20, "outer-half"));
+    expect(outlineNodes(bendOutline(path, "right", 20, "whole")!)[1]?.y).toBeCloseTo(5);
   });
 });
