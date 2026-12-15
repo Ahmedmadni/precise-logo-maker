@@ -8,6 +8,7 @@ import {suggestGlyphSpacing,pickSpacingSuggestion,type SpacingSuggestionsResult}
 import {LetteringGlyph} from "./LetteringGlyph";
 import {GlyphBalanceControls} from "./GlyphBalanceControls";
 import {GlyphTierControls} from "./GlyphTierControls";
+import {PATH_BOOLEAN_LABELS,type PathBooleanOp} from "../../calligraphy/pathBooleans";
 
 export function GlyphGroupTransformControls(){
   const source=useStudio(s=>s.doc.lettering);
@@ -15,9 +16,10 @@ export function GlyphGroupTransformControls(){
   const apply=useStudio(s=>s.transformGlyphMulti);
   const applyArrangement=useStudio(s=>s.arrangeGlyphMulti);
   const applySpacing=useStudio(s=>s.spaceGlyphMulti);
+  const applyBoolean=useStudio(s=>s.applyPathBoolean);
   const guideEdit=useStudio(s=>s.guideLayer.edit);
   const [open,setOpen]=useState(false);
-  const [tab,setTab]=useState<"transform"|"arrange"|"spacing"|"balance"|"tiers">("transform");
+  const [tab,setTab]=useState<"transform"|"arrange"|"spacing"|"balance"|"tiers"|"boolean">("transform");
   const [axis,setAxis]=useState<GlyphArrangeAxis>("x");
   const [mode,setMode]=useState<GlyphArrangeMode>("distribute");
   const [gap,setGap]=useState("0");
@@ -52,8 +54,12 @@ export function GlyphGroupTransformControls(){
   return <div className="mt-1 border-t border-border pt-1">
     <button type="button" className="min-h-9 w-full rounded border border-border text-xs" aria-expanded={open} onClick={()=>{setOpen(!open);setNotice("");}}>تنسيق الحروف ({ids.length})</button>
     {open&&<div className="w-full max-w-[320px] space-y-2 pt-2">
-      <div className="grid grid-cols-3 gap-1">{([{id:"transform",label:"التحويل"},{id:"arrange",label:"المحاذاة"},{id:"spacing",label:"التداخل"},{id:"balance",label:"التوازن"},{id:"tiers",label:"التكوين والقوالب"}] as const).map(v=><button type="button" key={v.id} aria-pressed={tab===v.id} className={`min-h-10 rounded border text-xs ${tab===v.id?"border-primary bg-primary/10":"border-border"}`} onClick={()=>{setTab(v.id);setNotice("");}}>{v.label}</button>)}</div>
-      {tab==="balance"?<GlyphBalanceControls/>:tab==="tiers"?<GlyphTierControls/>:tab==="spacing"?<>
+      <div className="grid grid-cols-3 gap-1">{([{id:"transform",label:"التحويل"},{id:"arrange",label:"المحاذاة"},{id:"spacing",label:"التداخل"},{id:"balance",label:"التوازن"},{id:"tiers",label:"التكوين والقوالب"},{id:"boolean",label:"العمليات المنطقية"}] as const).map(v=><button type="button" key={v.id} aria-pressed={tab===v.id} className={`min-h-10 rounded border text-xs ${tab===v.id?"border-primary bg-primary/10":"border-border"}`} onClick={()=>{setTab(v.id);setNotice("");}}>{v.label}</button>)}</div>
+      {tab==="balance"?<GlyphBalanceControls/>:tab==="tiers"?<GlyphTierControls/>:tab==="boolean"?<>
+        <p className="text-[11px] text-muted-foreground">نتائج متجهة حقيقية قابلة للتحرير والتصدير. ترتيب الطبقات يحدد الأمام والخلف: الطرح يبقي الحرف الأول، والتشذيب يبقي الأخير (الأمامي) كاملًا. الحروف الأصلية تبقى محفوظة مخفية ويمكن استعادتها بالتراجع.</p>
+        <div className="grid grid-cols-3 gap-1">{(Object.keys(PATH_BOOLEAN_LABELS) as PathBooleanOp[]).map(op=><button type="button" key={op} disabled={ids.length<2||guideEdit} className="min-h-10 rounded border border-border text-xs disabled:opacity-40" onClick={()=>{const r=applyBoolean(op);if(r.ok)setOpen(false);else setNotice(r.reason??"تعذر تنفيذ العملية.");}}>{PATH_BOOLEAN_LABELS[op]}</button>)}</div>
+        {ids.length<2&&<p className="text-xs text-muted-foreground">حدد حرفين متجهيين على الأقل بالتحديد الحر.</p>}
+      </>:tab==="spacing"?<>
         <div className="grid grid-cols-2 gap-1">{([{id:"x",label:"أفقي"},{id:"y",label:"رأسي"}] as const).map(v=><button type="button" key={v.id} aria-pressed={axis===v.id} className={`min-h-10 rounded border text-xs ${axis===v.id?"border-primary bg-primary/10":"border-border"}`} onClick={()=>setAxis(v.id)}>{v.label}</button>)}</div>
         <label className="block text-xs">الفاصل بين الحدود (px)<input type="number" value={gap} step={1} min={-10000} max={10000} onChange={e=>{setGap(e.target.value);setNotice("");}} className="min-h-10 w-full rounded border border-border bg-background px-2" dir="ltr"/></label>
         <div className="grid grid-cols-3 gap-1">{[-5,0,5].map(v=><button type="button" key={v} className="min-h-9 rounded border border-border text-xs" onClick={()=>setGap(String(v))}>{v===-5?"تراكب":v===0?"تماس":"فصل"}</button>)}</div>

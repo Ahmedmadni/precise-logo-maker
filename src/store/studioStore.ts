@@ -12,6 +12,7 @@ import type { JoinGuideSelection } from "../calligraphy/joinAssistant";
 import { remapRibbons } from "../calligraphy/ribbonJoin";
 import { DEFAULT_BRUSH, type BrushSettings } from "../core/tracing/vectorBrush";
 import { bakeRibbonAsOutline } from "../calligraphy/bakeUnion";
+import { booleanGlyphOperation, type PathBooleanOp } from "../calligraphy/pathBooleans";
 import { defaultCalligraphyGuides, relayoutHarakat, remapMarksAfterRecomposition, snapGlyphToBaseline, type CalligraphyGuideSettings } from "../calligraphy/harakaAnchoring";
 import type { Unit } from "../core/coordinates/units";
 import { toPx } from "../core/coordinates/units";
@@ -244,6 +245,8 @@ export interface StudioState {
   deleteLettering: (id: string) => void;
   /** Creates a separate flattened compound outline; the three source layers remain recoverable. */
   bakeLetteringJoin: (id: string) => { ok: boolean; reason?: string };
+  /** P07 boolean op on the multi-selected glyphs; sources stay recoverable. */
+  applyPathBoolean: (op: PathBooleanOp) => { ok: boolean; reason?: string };
   setLetteringHidden: (id: string, hidden: boolean) => void;
   toggleBakedVersion: (id: string) => void;
   setCustomThuluthFont: (fontDataUrl: string) => void;
@@ -784,6 +787,25 @@ export const useStudio = create<StudioState>()((set, get) => {
         ],
       }));
       set({ selectedLetteringId: result.outline.id, tool: "select", workspaceSection: "edit" });
+      return { ok: true };
+    },
+    applyPathBoolean: (op) => {
+      get().commitLetteringPreview();
+      const items = get().doc.lettering ?? [];
+      const selected = new Set(get().glyphMultiIds);
+      // Document order defines front/back for subtract and trim.
+      const ids = items.filter((item) => selected.has(item.id)).map((item) => item.id);
+      const result = booleanGlyphOperation(items, ids, op);
+      if (!result.ok) return { ok: false, reason: result.reason };
+      commit(`Path boolean: ${op} (sources retained)`, (doc) => ({
+        ...doc, lettering: [
+          ...(doc.lettering ?? []).map((item) =>
+            result.sourceIds.includes(item.id) ? { ...item, hidden: true } : item),
+          ...result.outlines,
+        ],
+      }));
+      set({ selectedLetteringId: result.outlines[0]!.id, glyphMultiIds: [],
+        glyphLassoActive: false, lassoActive: false, tool: "select", workspaceSection: "edit" });
       return { ok: true };
     },
     setLetteringHidden: (id, hidden) => commit(hidden ? "Hide lettering layer" : "Show lettering layer",
