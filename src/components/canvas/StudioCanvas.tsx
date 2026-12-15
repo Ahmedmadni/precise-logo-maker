@@ -57,6 +57,8 @@ import { RibbonChainCrossingOverlay } from "./RibbonChainCrossingOverlay";
 import { ribbonHandleDragPatch, ribbonHandleGeometry, type RibbonHandleId } from "../../calligraphy/ribbonHandles";
 import { moveOutlineContour, positionJoinAnchor, type JoinSide } from "../../calligraphy/contourComposer";
 import { CalligraphyGuides } from "./CalligraphyGuides";
+import { ThuluthGuides } from "./ThuluthGuides";
+import { sanitizeThuluthSettings } from "../../calligraphy/thuluth";
 import { defaultCalligraphyGuides } from "../../calligraphy/harakaAnchoring";
 import { GlyphTransformHandles, glyphTransformHandles, nearestGlyphHandle } from "./GlyphTransformHandles";
 import { touchPair, pinchView, shouldIgnorePalmContact, shouldPrioritizeStylus, type PinchSnapshot } from "./touchGestures";
@@ -1753,6 +1755,7 @@ export function StudioCanvas() {
               .map((g) => <GridLayer key={g.id} grid={g} />)}
           {/* Calligraphy baselines stay in the editor, never in exported SVG. */}
           <CalligraphyGuides settings={doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)} width={doc.artboard.width} />
+          <ThuluthGuides settings={sanitizeThuluthSettings(doc.thuluth)} baselineY={(doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)).baselineY} width={doc.artboard.width} height={doc.artboard.height} />
           {/* Shapes */}
           <g>
             {doc.objects.map((o) =>
