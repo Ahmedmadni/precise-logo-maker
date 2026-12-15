@@ -184,7 +184,31 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   bounding-box) ascender tools, dedicated Thuluth mark-placement rules,
   and real-device touch/stylus verification. Covered by
   `src/calligraphy/__tests__/thuluth.test.ts`.
-- Next: P11 — Diwani / Jali Diwani editor.
+- P11 (Diwani / Jali Diwani workspace core): implemented on
+  `feat/diwani-workspace`. A dedicated Arabic RTL «الديواني» workspace
+  section over the shared engine, with a real behavioural split, not a
+  renamed label: Diwani defaults to a flowing sweep (slant −12°, curl
+  40%, density 30%, single line, upright letters on curved distribution)
+  while Jali defaults to dense filled composition (slant −8°, curl 75%,
+  density 80%, alternating level lift in the flow, tangent letters on
+  circle/ellipse, three-tier stacking). Adjustable slant/curl/density,
+  flow application (progressive curl rotation + sweep lift + density
+  pull, one undo entry), arc/circle/ellipse distribution reusing the
+  Kelk composition engine (density tightens the orbit), tier stacking,
+  flexible stretch, editor-only ellipse/slant guides (never exported,
+  settings persisted in the project and validated on load; older
+  projects omit them), and an approximate negative-space/fill/balance
+  readout (bounding-box based; dense Jali overlap overestimates fill)
+  to guide mark/ornament filling. Transparent overlap gaps (P08),
+  multiple outlines (P09), bend/deform/regions stay one tap away in
+  «تعديل». Font honesty: no bundled font is a Diwani/Jali font, so the
+  panel directs designers to import a licensed one; no Diwani shaping
+  or alternates are claimed. Remaining P11 sub-stages, explicitly not
+  done: a verified licensed Diwani/Jali font with reviewed shaping,
+  stroke-aware wrap tools, dedicated Jali mark-filling rules, and
+  real-device touch/stylus verification. Covered by
+  `src/calligraphy/__tests__/diwani.test.ts`.
+- Next: P12 — Kufic / logo editor.
 
 ## P2 — Authentic composition tools
 

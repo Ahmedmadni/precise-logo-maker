@@ -59,6 +59,8 @@ import { moveOutlineContour, positionJoinAnchor, type JoinSide } from "../../cal
 import { CalligraphyGuides } from "./CalligraphyGuides";
 import { ThuluthGuides } from "./ThuluthGuides";
 import { sanitizeThuluthSettings } from "../../calligraphy/thuluth";
+import { DiwaniGuides } from "./DiwaniGuides";
+import { sanitizeDiwaniSettings } from "../../calligraphy/diwani";
 import { defaultCalligraphyGuides } from "../../calligraphy/harakaAnchoring";
 import { GlyphTransformHandles, glyphTransformHandles, nearestGlyphHandle } from "./GlyphTransformHandles";
 import { touchPair, pinchView, shouldIgnorePalmContact, shouldPrioritizeStylus, type PinchSnapshot } from "./touchGestures";
@@ -1756,6 +1758,7 @@ export function StudioCanvas() {
           {/* Calligraphy baselines stay in the editor, never in exported SVG. */}
           <CalligraphyGuides settings={doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)} width={doc.artboard.width} />
           <ThuluthGuides settings={sanitizeThuluthSettings(doc.thuluth)} baselineY={(doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)).baselineY} width={doc.artboard.width} height={doc.artboard.height} />
+          <DiwaniGuides settings={sanitizeDiwaniSettings(doc.diwani)} width={doc.artboard.width} height={doc.artboard.height} />
           {/* Shapes */}
           <g>
             {doc.objects.map((o) =>
