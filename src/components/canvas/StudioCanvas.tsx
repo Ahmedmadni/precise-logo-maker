@@ -230,6 +230,15 @@ export function StudioCanvas() {
   // P04: geometric bands work on any glyph; semantic parts only exist where
   // the user manually labelled contours (contourRoles). Never conflated.
   const [regionKind, setRegionKind] = useState<"geometric" | "semantic">("geometric");
+  // P05: join anchors follow the deformed outline by default; pinning keeps
+  // them at their original local position so a join to a neighbour is not
+  // dragged away. Deliberate separation stays possible by unpinning.
+  const [pinJoinAnchors, setPinJoinAnchors] = useState(false);
+  const morphPatch = (item: LetteringItem, path: string) => {
+    const patch = glyphMorphPatch(item, path);
+    if (!patch || !pinJoinAnchors || !item.joinAnchors) return patch;
+    return { ...patch, joinAnchors: item.joinAnchors };
+  };
   const [thicknessRadius, setThicknessRadius] = useState(300);
   const [thicknessSoftness, setThicknessSoftness] = useState(100);
   const [thicknessWhole, setThicknessWhole] = useState(false);
@@ -998,7 +1007,7 @@ export function StudioCanvas() {
           const path=scale.region.startsWith("sem:")
             ?moveSemanticGlyphPart(item.pathData,item.contourRoles,scale.region.slice(4) as SemanticGlyphPart,delta)
             :moveGlyphRegion(item.pathData,scale.region.slice(4) as GeometricGlyphRegion,delta);
-          const patch=path?glyphMorphPatch(item,path):null;
+          const patch=path?morphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
         if(scale.axis==="thickness"){
@@ -1010,7 +1019,7 @@ export function StudioCanvas() {
           // across frames, and glyphMorphPatch carries join anchors along.
           const amount=thicknessAmountFromDrag(scale.startClient,client);
           const path=adjustOutlineThickness(item.pathData,amount,scale.whole?{}:{center,radius:scale.radius??300,softness:scale.falloff});
-          const patch=path?glyphMorphPatch(item,path):null;
+          const patch=path?morphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
         if(scale.axis==="deform"){
@@ -1020,7 +1029,7 @@ export function StudioCanvas() {
           const end=worldToGlyphPoint(item,world.x,world.y);
           if(!start||!end)return null;
           const path=deformOutlineRegion(item.pathData,start,{x:end.x-start.x,y:end.y-start.y},scale.radius??300,{strength:scale.strength,falloff:scale.falloff});
-          const patch=path?glyphMorphPatch(item,path):null;
+          const patch=path?morphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
         if(scale.axis==="rotation"){
@@ -1042,7 +1051,7 @@ export function StudioCanvas() {
           const direction=vertical?(scale.side===1?"up":"down"):(scale.side===1?"right":"left");
           const transverse=vertical?end.x-start.x:end.y-start.y;
            const path=bend?bendOutline(item.pathData,direction,Math.max(-2000,Math.min(2000,transverse)),scale.bendRegion):morphOutline(item.pathData,direction,amount,"gradual","outer-half");
-          const patch=path?glyphMorphPatch(item,path):null;
+          const patch=path?morphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
         const theta=scale.rotation*Math.PI/180;
@@ -2018,6 +2027,7 @@ export function StudioCanvas() {
               <option value="whole">كامل المسار</option>
             </select>
           </label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={pinJoinAnchors} onChange={e=>setPinJoinAnchors(e.target.checked)}/> تثبيت نقاط الوصل أثناء التشويه</label>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>{setFreeDeform(e.target.checked);if(e.target.checked){setThicknessMode(false);setRegionMode(false);}}}/> تشويه حر بالسحب</label>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={thicknessMode} onChange={e=>{setThicknessMode(e.target.checked);if(e.target.checked){setFreeDeform(false);setRegionMode(false);}}}/> سماكة الحرف بالسحب</label>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={regionMode} onChange={e=>{setRegionMode(e.target.checked);if(e.target.checked){setFreeDeform(false);setThicknessMode(false);}}}/> مناطق الحرف بالسحب</label>
@@ -2041,7 +2051,7 @@ export function StudioCanvas() {
             if(!nodes.length)return;
             const center={x:(Math.min(...nodes.map(n=>n.x))+Math.max(...nodes.map(n=>n.x)))/2,y:(Math.min(...nodes.map(n=>n.y))+Math.max(...nodes.map(n=>n.y)))/2};
             const path=adjustOutlineThickness(item.pathData,thicknessAmount,thicknessWhole?{}:{center,radius:thicknessRadius,softness:thicknessSoftness/100});
-            const patch=path?glyphMorphPatch(item,path):null;
+            const patch=path?morphPatch(item,path):null;
             if(!patch)return;
             setLetteringPreview(item.id,patch);
             commitLetteringPreview();
