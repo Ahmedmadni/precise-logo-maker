@@ -250,16 +250,32 @@ export function bendOutline(d: string, direction: MorphDirection, amount: number
 }
 
 
+export interface DeformRegionOptions {
+  /** Displacement multiplier, clamped to 0..2. Default 1. */
+  strength?: number | undefined;
+  /**
+   * Falloff exponent applied to the smoothstep weight, clamped to 0.25..4.
+   * Above 1 concentrates the effect near the centre with a softer edge;
+   * below 1 spreads it more evenly across the radius. Default 1.
+   */
+  falloff?: number | undefined;
+}
+
 /** Move a broad circular region of an outline with smooth falloff.
  * Coordinates and radius are in glyph-local font units. Outside points stay fixed.
  */
-export function deformOutlineRegion(d: string, center: CoordinatePair, delta: CoordinatePair, radius: number): string | null {
+export function deformOutlineRegion(d: string, center: CoordinatePair, delta: CoordinatePair, radius: number, options: DeformRegionOptions = {}): string | null {
   if (![center.x, center.y, delta.x, delta.y, radius].every(Number.isFinite) || radius <= 0) return null;
   const segments = parseOutline(d);
   if (!segments?.length) return null;
-  if (delta.x === 0 && delta.y === 0) return d;
+  const strength = Number.isFinite(options.strength)
+    ? Math.max(0, Math.min(2, options.strength!)) : 1;
+  const falloff = Number.isFinite(options.falloff)
+    ? Math.max(0.25, Math.min(4, options.falloff!)) : 1;
+  if (strength === 0 || (delta.x === 0 && delta.y === 0)) return d;
+  const effective = { x: delta.x * strength, y: delta.y * strength };
   // Limit the displacement relative to radius to reduce local foldover.
-  const length = Math.hypot(delta.x, delta.y);
+  const length = Math.hypot(effective.x, effective.y);
   if (!Number.isFinite(length)) return null;
   const scale = Math.min(1, radius * 0.5 / length);
   let changed = false;
@@ -270,9 +286,10 @@ export function deformOutlineRegion(d: string, center: CoordinatePair, delta: Co
       const distance = Math.hypot(v[i]! - center.x, v[i + 1]! - center.y);
       if (distance >= radius) continue;
       const t = 1 - distance / radius;
-      const weight = t * t * (3 - 2 * t) * scale;
-      v[i] = v[i]! + delta.x * weight;
-      v[i + 1] = v[i + 1]! + delta.y * weight;
+      const smooth = t * t * (3 - 2 * t);
+      const weight = Math.pow(smooth, falloff) * scale;
+      v[i] = v[i]! + effective.x * weight;
+      v[i + 1] = v[i + 1]! + effective.y * weight;
       changed = true;
     }
     return segment.cmd + v.map(serializeCoordinate).join(" ");

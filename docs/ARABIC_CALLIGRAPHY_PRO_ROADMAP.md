@@ -44,7 +44,13 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   so SVG/PNG/PDF export is unaffected. Covered by
   `src/components/canvas/__tests__/freeDeformInfluence.test.ts`; real-device
   touch verification remains outstanding (see P0).
-- Next: P02 — improve free-deformation range, strength and falloff controls.
+- P02 (free-deformation strength and falloff): implemented on
+  `feat/free-deform-strength-falloff`. `deformOutlineRegion` accepts clamped
+  `strength` (0..2) and `falloff` exponent (0.25..4) options with unchanged
+  defaults; the canvas exposes Arabic strength (25–200%) and transition
+  softness (50–300%) sliders captured at gesture start, alongside the
+  existing radius control. Covered by regional deformation tests.
+- Next: P03 — local glyph thickness control.
 
 ## P2 — Authentic composition tools
 
