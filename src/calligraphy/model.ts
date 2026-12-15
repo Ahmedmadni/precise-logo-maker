@@ -11,6 +11,19 @@ export type HarakaId = "fatha" | "damma" | "kasra" | "shadda" | "sukun" | "tanwe
 export type OrnamentId = "leaf" | "star8" | "rosette" | "teardrop" | "diamond" | "kashida";
 export type FontPreset = "Amiri" | "Aref Ruqaa" | "Scheherazade New" | "Gulzar" | "Noto Naskh Arabic" | "serif" | "Custom Thuluth";
 
+/** P08: a live transparent gap cut into this (back) glyph around a front
+ * glyph. Rendered/exported as an SVG mask recomputed from the front glyph's
+ * current geometry expanded by `width` artboard px — never a white stroke,
+ * so it stays transparent on any background. The back glyph's own pathData
+ * is untouched until the user explicitly bakes the gap into outlines. */
+export interface OverlapGap {
+  id: string;
+  /** The glyph in front whose expanded silhouette is cut out of this one. */
+  frontId: string;
+  /** Transparent band width in artboard pixels, measured from the front ink. */
+  width: number;
+}
+
 export interface LetteringItem {
   id: string;
   kind: "text" | "haraka" | "outline" | "ornament" | "bridge";
@@ -66,6 +79,8 @@ export interface LetteringItem {
   /** Local font-unit entry and exit markers, NOT part of printed artwork. */
   joinAnchors?: { entry?: { x: number; y: number }; exit?: { x: number; y: number } };
   glyphIndex?: number;
+  /** Live transparent overlap gaps where this glyph passes behind others. */
+  overlapGaps?: OverlapGap[];
 }
 
 export const FONT_PRESETS: FontPreset[] = ["Amiri", "Aref Ruqaa", "Scheherazade New", "Gulzar", "Custom Thuluth", "Noto Naskh Arabic", "serif"];
@@ -158,6 +173,53 @@ export const letteringTransform = (item: LetteringItem): string => {
   return `translate(${x} ${y}) rotate(${angle}) skewX(${skewX}) skewY(${skewY}) scale(${sx} ${sy})`;
 };
 
+
+export const MAX_OVERLAP_GAP_WIDTH = 100;
+export const clampOverlapGapWidth = (width: number): number =>
+  Number.isFinite(width) ? Math.max(0, Math.min(MAX_OVERLAP_GAP_WIDTH, width)) : 0;
+
+/** Gaps whose front glyph currently exists, is visible and is an outline. */
+export const validOverlapGaps = (
+  item: LetteringItem,
+  allItems: LetteringItem[],
+): { gap: OverlapGap; front: LetteringItem }[] =>
+  (item.overlapGaps ?? []).flatMap((gap) => {
+    if (!gap || typeof gap.frontId !== "string" || gap.frontId === item.id) return [];
+    const front = allItems.find((candidate) => candidate.id === gap.frontId);
+    if (!front || front.hidden || front.kind !== "outline" || !safePath(front.pathData)) return [];
+    return [{ gap: { ...gap, width: clampOverlapGapWidth(gap.width) }, front }];
+  });
+
+export const overlapGapMaskId = (item: LetteringItem): string =>
+  `overlap-gap-${item.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+/** Stroke width, in the front glyph's local path units, that expands its
+ * silhouette by the gap width (plus half its optical weight) in artboard
+ * px. Exact under uniform scale; averaged under non-uniform scale/skew. */
+export const overlapGapStrokeWidth = (front: LetteringItem, width: number): number => {
+  const units = Number.isFinite(front.unitsPerEm) && (front.unitsPerEm ?? 0) > 0 ? front.unitsPerEm! : 1000;
+  const size = Number.isFinite(front.size) ? Math.max(1, Math.min(1000, front.size)) : 48;
+  const scale = size / units;
+  const sx = Math.abs(Number.isFinite(front.scaleX) ? front.scaleX ?? 1 : 1) || 1;
+  const sy = Math.abs(Number.isFinite(front.scaleY) ? front.scaleY ?? 1 : 1) || 1;
+  const weight = Number.isFinite(front.weight) ? Math.max(0, Math.min(20, front.weight ?? 0)) : 0;
+  return (2 * (clampOverlapGapWidth(width) + weight / 2)) / (scale * ((sx + sy) / 2));
+};
+
+/** SVG mask definition cutting every valid gap out of `item`, or "".
+ * The white rect exists only inside the mask (luminance), never as artwork. */
+export const overlapGapMaskSvg = (item: LetteringItem, allItems: LetteringItem[]): string => {
+  const gaps = validOverlapGaps(item, allItems);
+  if (!gaps.length) return "";
+  const cuts = gaps.map(({ gap, front }) => {
+    const units = Number.isFinite(front.unitsPerEm) && (front.unitsPerEm ?? 0) > 0 ? front.unitsPerEm! : 1000;
+    const size = Number.isFinite(front.size) ? Math.max(1, Math.min(1000, front.size)) : 48;
+    const scale = size / units;
+    return `<g transform="${letteringTransform(front)}"><path d="${safePath(front.pathData)}" transform="scale(${scale} ${-scale})" fill="#000" fill-rule="${front.fillRule === "evenodd" ? "evenodd" : "nonzero"}" stroke="#000" stroke-width="${overlapGapStrokeWidth(front, gap.width)}" stroke-linejoin="round" /></g>`;
+  }).join("");
+  return `<defs><mask id="${overlapGapMaskId(item)}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff" />${cuts}</mask></defs>`;
+};
+
 export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []): string => {
   if (item.hidden) return "";
   if (item.kind === "bridge") {
@@ -172,7 +234,9 @@ export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []
     if (!d) return "";
     const units = Number.isFinite(item.unitsPerEm) && (item.unitsPerEm ?? 0) > 0 ? item.unitsPerEm! : 1000;
     const s = size / units;
-    return `  <g ${attrs}><path d="${d}" transform="scale(${s} ${-s})" fill-rule="${item.fillRule === "evenodd" ? "evenodd" : "nonzero"}" stroke="${safeColor(item.color)}" stroke-width="${outlineWidth ? outlineWidth / s : 0}" stroke-linejoin="round" /></g>`;
+    const mask = overlapGapMaskSvg(item, allItems);
+    const maskAttr = mask ? ` mask="url(#${overlapGapMaskId(item)})"` : "";
+    return `  ${mask}<g ${attrs}${maskAttr}><path d="${d}" transform="scale(${s} ${-s})" fill-rule="${item.fillRule === "evenodd" ? "evenodd" : "nonzero"}" stroke="${safeColor(item.color)}" stroke-width="${outlineWidth ? outlineWidth / s : 0}" stroke-linejoin="round" /></g>`;
   }
   if (item.kind === "haraka" || item.kind === "ornament") {
     const shape = item.kind === "haraka"

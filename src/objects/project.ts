@@ -54,6 +54,13 @@ export const parseProject = (raw: string): DocumentState | null => {
             (anchors.entry !== undefined && !validPoint(anchors.entry)) ||
             (anchors.exit !== undefined && !validPoint(anchors.exit))) return null;
       }
+      if (item.overlapGaps !== undefined) {
+        // P08 live transparent gaps; older projects simply omit the field.
+        if (!Array.isArray(item.overlapGaps) || item.overlapGaps.length > 64 ||
+            item.overlapGaps.some((gap) => !gap || typeof gap !== "object" ||
+              typeof gap.id !== "string" || typeof gap.frontId !== "string" ||
+              !Number.isFinite(gap.width) || gap.width < 0 || gap.width > 100)) return null;
+      }
       if (item.ribbon !== undefined) {
         const link = item.ribbon;
         if (!link || typeof link !== "object" ||

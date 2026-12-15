@@ -1772,7 +1772,7 @@ export function StudioCanvas() {
           {/* Editable Arabic lettering and independently movable vector diacritics */}
           <g>
             {orderedLettering.map(item=><LetteringGlyph key={item.id} item={item}
-                {...(item.kind==="bridge"?{allItems:renderedLettering}:{})}
+                {...((item.kind==="bridge"||item.overlapGaps?.length)?{allItems:renderedLettering}:{})}
                 selected={item.id===selectedLetteringId||(glyphLasso&&selectedGlyphs.has(item.id))}/>)}
           </g>
           {/* Live ribbon controls: direct touch editing only while selected. Not exported. */}
