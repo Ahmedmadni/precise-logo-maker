@@ -84,7 +84,19 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   drags yet (P05); geometric bands are bounding-box based, not stroke-aware.
   Covered by `src/calligraphy/__tests__/glyphRegions.test.ts`; real-device
   touch verification remains outstanding (see P0).
-- Next: P05 — join and diacritic protection during deformation.
+- P05 (join and diacritic protection): implemented on
+  `feat/join-diacritic-protection`. Manually placed harakat now keep their
+  relationship to their glyph through translation, rotation, scaling and
+  outline deformation (free deform, thickness, region drags): the mark is
+  mapped into glyph-local coordinates, carried through the morph like a join
+  anchor, and mapped back — instead of following translation only. Auto
+  marks keep re-anchoring to the current outline. The canvas adds an Arabic
+  "pin join anchors during deformation" toggle: by default join anchors
+  follow the deformed outline; pinned, they stay at their original local
+  position so a join to a neighbour is not dragged away, and unpinning
+  allows deliberate separation. Covered by haraka anchoring tests;
+  real-device touch verification remains outstanding (see P0).
+- Next: P06 — handle, preview and undo refinements.
 
 ## P2 — Authentic composition tools
 

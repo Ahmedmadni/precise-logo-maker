@@ -7,7 +7,8 @@ import { mapRecomposedGlyphs } from "./recompositionMapping";
  */
 import type { HarakaId, LetteringItem } from "./model";
 import { createHaraka, HARAKAT } from "./model";
-import { glyphPointToWorld } from "./pathEditor";
+import { glyphPointToWorld, worldToGlyphPoint } from "./pathEditor";
+import { glyphMorphPatch } from "./morphJoinAnchors";
 import { preciseGlyphBounds, precisePathBounds } from "./morph";
 
 export type MarkPlacement = "above" | "below";
@@ -114,8 +115,27 @@ export function relayoutHarakat(previous: LetteringItem[], current: LetteringIte
     const earlier = before.get(glyph.id);
     if (item.anchorMode === "manual") {
       if (!earlier) return item;
-      const dx = glyph.x - earlier.x, dy = glyph.y - earlier.y;
-      return dx || dy ? { ...item, x: item.x + dx, y: item.y + dy } : item;
+      // P05: a manually placed mark keeps its relationship to its glyph
+      // through translation, rotation, scaling AND outline deformation
+      // (free deform, thickness, region drags), not just translation.
+      // Map the mark into glyph-local coordinates of the earlier glyph,
+      // carry that local point through the outline morph exactly like a
+      // join anchor, then map back through the current glyph transform.
+      const local = worldToGlyphPoint(earlier, item.x, item.y);
+      if (!local || !Number.isFinite(local.x) || !Number.isFinite(local.y)) {
+        const dx = glyph.x - earlier.x, dy = glyph.y - earlier.y;
+        return dx || dy ? { ...item, x: item.x + dx, y: item.y + dy } : item;
+      }
+      let carried = local;
+      if (earlier.pathData && glyph.pathData && earlier.pathData !== glyph.pathData) {
+        const patch = glyphMorphPatch(
+          { ...earlier, joinAnchors: { entry: local } }, glyph.pathData);
+        if (patch?.joinAnchors?.entry) carried = patch.joinAnchors.entry;
+      }
+      const at = glyphPointToWorld(glyph, carried.x, carried.y);
+      if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return item;
+      return Math.abs(at.x - item.x) < 1e-9 && Math.abs(at.y - item.y) < 1e-9
+        ? item : { ...item, x: at.x, y: at.y };
     }
     const tier = tiers.get(item.id) ?? 0;
     if(!glyphBounds.has(glyph.id))glyphBounds.set(glyph.id,glyphWorldBounds(glyph));

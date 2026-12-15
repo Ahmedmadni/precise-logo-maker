@@ -85,6 +85,27 @@ describe("intelligent Arabic diacritic attachment", () => {
     expect(followed.y).toBe(215);
     expect(followed.anchorMode).toBe("manual");
   });
+  it("manual mark follows outline deformation of its glyph (P05)", () => {
+    const original = glyph();
+    // Local (150, 500): above the top edge (y=400) of the outline.
+    const mark = { ...createHaraka("fatha", 215, 250), id: "mark-morph",
+      attachedToGlyphId: original.id, anchorMode: "manual" as const };
+    const morphed = { ...original, pathData: "M0 0 L300 0 L300 500 L0 500 Z" };
+    const next = relayoutHarakat([original, mark], [morphed, mark]);
+    // Top edge rose 100 font units = 10 world units; the mark rises with it
+    // and keeps its manual offset instead of being re-anchored automatically.
+    expect(next[1]!.x).toBeCloseTo(215);
+    expect(next[1]!.y).toBeCloseTo(240);
+    expect(next[1]!.anchorMode).toBe("manual");
+  });
+  it("manual mark follows glyph rotation, not just translation (P05)", () => {
+    const original = glyph();
+    const mark = { ...createHaraka("fatha", 215, 250), id: "mark-rot",
+      attachedToGlyphId: original.id, anchorMode: "manual" as const };
+    const next = relayoutHarakat([original, mark], [{ ...original, rotation: 90 }, mark]);
+    expect(next[1]!.x).toBeCloseTo(250);
+    expect(next[1]!.y).toBeCloseTo(315);
+  });
   it("repositions auto marks after outline reshaping and leaves free marks unchanged", () => {
     const original = glyph();
     const mark = placeAttachedHaraka("damma", original);
