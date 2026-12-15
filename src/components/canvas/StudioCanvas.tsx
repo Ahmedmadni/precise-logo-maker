@@ -62,6 +62,8 @@ import { chooseOverlappingGlyph, uniqueGlyphStack, type OverlapTap } from "./gly
 import { artboardWorldBounds, GUIDE_COLOR, useStudio } from "../../store/studioStore";
 import { GridLayer } from "./GridLayer";
 import { SnapIndicator } from "./SnapIndicator";
+import { updateFreeDeformIndicator, type FreeDeformIndicator } from "./freeDeformInfluence";
+import { FreeDeformInfluenceOverlay } from "./FreeDeformInfluenceOverlay";
 
 const SNAP_PIXELS = 12;
 const HIT_PIXELS = 8;
@@ -220,6 +222,34 @@ export function StudioCanvas() {
   } | null>(null);
   const [freeDeform, setFreeDeform] = useState(false);
   const [deformRadius, setDeformRadius] = useState(300);
+  const [deformIndicator, setDeformIndicator] = useState<FreeDeformIndicator | null>(null);
+  const freeDeformItem =
+    freeDeform &&
+    !lassoEnabled &&
+    !knifeTarget &&
+    !editGlyphNodes &&
+    !editGlyphContours &&
+    !editJoinAnchors &&
+    tool === "select"
+      ? (doc.lettering ?? []).find(
+          (item) =>
+            item.id === selectedLetteringId &&
+            item.kind === "outline" &&
+            item.pathData &&
+            !item.hidden,
+        )
+      : undefined;
+  // The influence indicator is editor-only: hide it when the mode, tool or
+  // selection changes so it can never linger over a different glyph.
+  useEffect(() => {
+    if (!freeDeformItem)
+      setDeformIndicator((state) => updateFreeDeformIndicator(state, { type: "mode-exit" }));
+  }, [freeDeformItem]);
+  useEffect(() => {
+    setDeformIndicator((state) =>
+      updateFreeDeformIndicator(state, { type: "selection-change" }),
+    );
+  }, [selectedLetteringId]);
   const [bendRegion, setBendRegion] = useState<MorphRegion>("outer-half");
   const scaleDragRef = useRef<{
     id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform"; side: number;
@@ -450,6 +480,7 @@ export function StudioCanvas() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if(e.target instanceof HTMLElement&&(e.target.isContentEditable||["INPUT","TEXTAREA","SELECT","BUTTON"].includes(e.target.tagName)))return;
+      if (e.key === "Escape" && scaleDragRef.current?.axis === "deform") cancelActiveInteraction();
       if (e.code === "Space") setSpaceDown(true);
       if (e.key === "Shift") setShiftDown(true);
     };
@@ -508,6 +539,7 @@ export function StudioCanvas() {
     joinDragRef.current = null;
     ribbonDragRef.current = null;
     scaleDragRef.current = null;
+    setDeformIndicator((state) => updateFreeDeformIndicator(state, { type: "cancel" }));
     useStudio.setState({ letteringPreview: null });
     nodePreviewFrames.current?.clear();
     handleFrames.current?.clear();handleGesture.current=null;offsetFrames.current?.clear();
@@ -729,6 +761,9 @@ export function StudioCanvas() {
       const glyph = doc.lettering?.find((item) => item.id === selectedLetteringId);
       if (freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-free-deform]")) {
         scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius};
+        setDeformIndicator((state) =>
+          updateFreeDeformIndicator(state, { type: "drag-start", glyphId: glyph.id, point: world }),
+        );
         beginHandleGesture(pt(e.clientX,e.clientY));
         return;
       }
@@ -1014,6 +1049,10 @@ export function StudioCanvas() {
       return;
     }
     if (ribbonDragRef.current || joinDragRef.current || scaleDragRef.current) {
+      if (scaleDragRef.current?.axis === "deform")
+        setDeformIndicator((state) =>
+          updateFreeDeformIndicator(state, { type: "drag-move", point: world }),
+        );
       queueGlyphHandlePosition(pt(e.clientX,e.clientY),world);
       return;
     }
@@ -1079,6 +1118,28 @@ export function StudioCanvas() {
     }
 
     if(objectHandleGesture.current){queueObjectHandlePosition(pt(e.clientX,e.clientY),world,e.shiftKey);return;}
+    if (
+      freeDeformItem &&
+      e.buttons === 0 &&
+      (e.pointerType === "mouse" || e.pointerType === "pen")
+    ) {
+      const bounds = preciseGlyphBounds(freeDeformItem);
+      const overHandle = (e.target as Element).closest?.("[data-glyph-handle]");
+      const inside =
+        !overHandle &&
+        bounds !== null &&
+        world.x >= bounds.x &&
+        world.x <= bounds.x + bounds.width &&
+        world.y >= bounds.y &&
+        world.y <= bounds.y + bounds.height;
+      setDeformIndicator((state) =>
+        updateFreeDeformIndicator(state, {
+          type: "hover",
+          glyphId: inside ? freeDeformItem.id : null,
+          point: world,
+        }),
+      );
+    }
     const { point: snapped, snap: s } = resolveCursor(world);
     const anchor = draft?.points[draft.points.length - 1] ?? measureStart ?? null;
     const point = applyPrecision(anchor, snapped, e.shiftKey);
@@ -1182,9 +1243,31 @@ export function StudioCanvas() {
       return;
     }
     if (ribbonDragRef.current || joinDragRef.current || scaleDragRef.current) {
+      const wasDeform = scaleDragRef.current?.axis === "deform";
       if(e)queueGlyphHandlePosition(pt(e.clientX,e.clientY),toWorld(e.clientX,e.clientY));
       finishGlyphHandle();
       ribbonDragRef.current=null;joinDragRef.current=null;scaleDragRef.current=null;
+      if (wasDeform) {
+        // Mouse/pen keep a hover indicator at the release point when it is
+        // still over the glyph; touch hides the indicator on release.
+        const end = e ? toWorld(e.clientX, e.clientY) : null;
+        const bounds = freeDeformItem ? preciseGlyphBounds(freeDeformItem) : null;
+        const hoverGlyphId =
+          e &&
+          end &&
+          bounds &&
+          freeDeformItem &&
+          (e.pointerType === "mouse" || e.pointerType === "pen") &&
+          end.x >= bounds.x &&
+          end.x <= bounds.x + bounds.width &&
+          end.y >= bounds.y &&
+          end.y <= bounds.y + bounds.height
+            ? freeDeformItem.id
+            : null;
+        setDeformIndicator((state) =>
+          updateFreeDeformIndicator(state, { type: "drag-end", glyphId: hoverGlyphId, point: end }),
+        );
+      }
       return;
     }
     if (nodeDragRef.current) {
@@ -1456,6 +1539,7 @@ export function StudioCanvas() {
         // A captured pointer may leave the canvas while dragging. Keep its
         // gesture active until pointerup or pointercancel, not pointerleave.
         if (pointersRef.current.has(e.pointerId)) return;
+        setDeformIndicator((state) => state?.dragging ? state : null);
         setSnap(null);
         setCursor(null);
         setHoverCell(null);
@@ -1566,10 +1650,14 @@ export function StudioCanvas() {
             .map((item) => <GlyphJoinOverlay key={`join-${item.id}`}
               item={letteringPreview?.id === item.id ? { ...item, ...letteringPreview.patch } : item}
               zoom={view.zoom} />)}
-          {freeDeform && !lassoEnabled && !knifeTarget && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool==="select" && (doc.lettering??[]).filter(item=>item.id===selectedLetteringId&&item.kind==="outline").map(item=>{
-            const bounds=preciseGlyphBounds(item);
-            return bounds?<rect key={item.id} data-free-deform="true" x={bounds.x} y={bounds.y} width={Math.max(1,bounds.width)} height={Math.max(1,bounds.height)} fill="transparent" stroke="#a78bfa" strokeDasharray="4 4" className="cursor-crosshair"/>:null;
-          })}
+          {freeDeformItem && (
+            <FreeDeformInfluenceOverlay
+              item={freeDeformItem}
+              indicator={deformIndicator}
+              radius={deformRadius}
+              zoom={view.zoom}
+            />
+          )}
           {/* Touch-accessible stretch and rotation handles; not exported. */}
           {!editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool === "select" && (doc.lettering ?? [])
             .filter((item) => item.id === selectedLetteringId && item.kind === "outline")
