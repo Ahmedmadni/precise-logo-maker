@@ -68,6 +68,7 @@ import { GridLayer } from "./GridLayer";
 import { SnapIndicator } from "./SnapIndicator";
 import { updateFreeDeformIndicator, type FreeDeformIndicator } from "./freeDeformInfluence";
 import { FreeDeformInfluenceOverlay } from "./FreeDeformInfluenceOverlay";
+import { glyphDragReadout, handleHitRadiusPx, handleVisualState, shouldCancelGestureOnEscape } from "./handleInteraction";
 
 const SNAP_PIXELS = 12;
 const HIT_PIXELS = 8;
@@ -247,6 +248,10 @@ export function StudioCanvas() {
   const [deformStrength, setDeformStrength] = useState(100);
   const [deformSoftness, setDeformSoftness] = useState(100);
   const [deformIndicator, setDeformIndicator] = useState<FreeDeformIndicator | null>(null);
+  // P06: editor-only hover/active handle state + live numeric readout.
+  const [hoveredHandle, setHoveredHandle] = useState<string | null>(null);
+  const [activeHandle, setActiveHandle] = useState<string | null>(null);
+  const [dragReadout, setDragReadout] = useState<string | null>(null);
   const freeDeformItem =
     freeDeform &&
     !lassoEnabled &&
@@ -540,7 +545,16 @@ export function StudioCanvas() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if(e.target instanceof HTMLElement&&(e.target.isContentEditable||["INPUT","TEXTAREA","SELECT","BUTTON"].includes(e.target.tagName)))return;
-      if (e.key === "Escape" && (scaleDragRef.current?.axis === "deform" || scaleDragRef.current?.axis === "thickness" || scaleDragRef.current?.axis === "region")) cancelActiveInteraction();
+      if (e.key === "Escape" && shouldCancelGestureOnEscape({
+        glyphHandle: !!scaleDragRef.current, ribbon: !!ribbonDragRef.current,
+        join: !!joinDragRef.current, node: !!nodeDragRef.current,
+        contour: !!contourDragRef.current, letter: !!letterDragRef.current,
+        objectHandle: !!objectHandleGesture.current, objectDrag: !!dragRef.current,
+        group: !!groupDrag.current || !!glyphMultiDrag.current,
+        lasso: !!lassoDrag.current, knife: !!knifeDrag.current,
+        pen: penActiveRef.current, brush: !!brushTrailRef.current,
+        paint: !!paintStrokeRef.current,
+      })) cancelActiveInteraction();
       if (e.code === "Space") setSpaceDown(true);
       if (e.key === "Shift") setShiftDown(true);
     };
@@ -622,6 +636,7 @@ export function StudioCanvas() {
     paintStrokeRef.current = null;
     setPaintPreview([]);
     setSnap(null);
+    setHoveredHandle(null); setActiveHandle(null); setDragReadout(null);
   };
 
   const beginPinch = () => {
@@ -822,17 +837,17 @@ export function StudioCanvas() {
       const regionHandle = regionMode && !freeDeform && !thicknessMode && !editGlyphNodes && !editGlyphContours && !editJoinAnchors
         ? target.closest("[data-glyph-region]")?.getAttribute("data-glyph-region") : null;
       if (regionHandle && glyph?.kind === "outline" && glyph.pathData) {
-        scaleDragRef.current = {id:glyph.id,start:world,axis:"region",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,region:regionHandle};
+        setActiveHandle(regionHandle); scaleDragRef.current = {id:glyph.id,start:world,axis:"region",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,region:regionHandle};
         beginHandleGesture(pt(e.clientX,e.clientY));
         return;
       }
       if (thicknessMode && !freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-thickness]")) {
-        scaleDragRef.current = {id:glyph.id,start:world,axis:"thickness",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:thicknessRadius,falloff:thicknessSoftness / 100,whole:thicknessWhole,startClient:pt(e.clientX,e.clientY)};
+        setActiveHandle("thickness"); scaleDragRef.current = {id:glyph.id,start:world,axis:"thickness",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:thicknessRadius,falloff:thicknessSoftness / 100,whole:thicknessWhole,startClient:pt(e.clientX,e.clientY)};
         beginHandleGesture(pt(e.clientX,e.clientY));
         return;
       }
       if (freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-free-deform]")) {
-        scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius,strength:deformStrength / 100,falloff:deformSoftness / 100};
+        setActiveHandle("deform"); scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius,strength:deformStrength / 100,falloff:deformSoftness / 100};
         setDeformIndicator((state) =>
           updateFreeDeformIndicator(state, { type: "drag-start", glyphId: glyph.id, point: world }),
         );
@@ -840,13 +855,14 @@ export function StudioCanvas() {
         return;
       }
       if (glyph?.kind === "outline" && edge && glyph.pathData) {
-        const marker = nearestGlyphHandle(glyphTransformHandles(glyph), world, view.zoom);
+        const marker = nearestGlyphHandle(glyphTransformHandles(glyph), world, view.zoom, e.pointerType);
         const points = outlineNodes(glyph.pathData);
         if (marker && points.length) {
           const vals = points.map((p) => marker.axis === "scaleX" ? p.x : p.y);
           const width = Math.max(...vals) - Math.min(...vals);
           const currentScale = marker.axis === "scaleX" ? glyph.scaleX ?? 1 : glyph.scaleY ?? 1;
           const dimension = Math.max(1, width * glyph.size / (glyph.unitsPerEm || 1000) * Math.abs(currentScale));
+          setActiveHandle(marker.edge);
           scaleDragRef.current = { id: glyph.id, start: world, axis: marker.axis,
             side: marker.side, value: marker.axis === "rotation" ? glyph.rotation : currentScale,
             dimension, bendRegion, rotation: glyph.rotation, pivot: { x: glyph.x, y: glyph.y } };
@@ -1149,6 +1165,41 @@ export function StudioCanvas() {
       return;
     }
     if (ribbonDragRef.current || joinDragRef.current || scaleDragRef.current) {
+      const scale = scaleDragRef.current;
+      if (scale) {
+        // P06 live numeric readout, computed from the gesture baseline.
+        const item = (doc.lettering ?? []).find((entry) => entry.id === scale.id);
+        let text: string | null = null;
+        if (scale.axis === "thickness" && scale.startClient) {
+          text = glyphDragReadout("thickness", thicknessAmountFromDrag(scale.startClient, pt(e.clientX, e.clientY)));
+        } else if (scale.axis === "rotation") {
+          const a0 = Math.atan2(scale.start.y - scale.pivot.y, scale.start.x - scale.pivot.x);
+          const a1 = Math.atan2(world.y - scale.pivot.y, world.x - scale.pivot.x);
+          const delta = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * 180 / Math.PI;
+          text = glyphDragReadout("rotation", Math.max(-180, Math.min(180, scale.value + delta)));
+        } else if (scale.axis === "scaleX" || scale.axis === "scaleY") {
+          const theta = scale.rotation * Math.PI / 180;
+          const dx = world.x - scale.start.x, dy = world.y - scale.start.y;
+          const displacement = scale.axis === "scaleX"
+            ? dx * Math.cos(theta) + dy * Math.sin(theta)
+            : -dx * Math.sin(theta) + dy * Math.cos(theta);
+          const factor = Math.max(0.35, Math.min(4, scale.value * (1 + scale.side * displacement / scale.dimension)));
+          text = glyphDragReadout(scale.axis, factor);
+        } else if (item?.pathData) {
+          const start = worldToGlyphPoint(item, scale.start.x, scale.start.y);
+          const end = worldToGlyphPoint(item, world.x, world.y);
+          if (start && end) {
+            const vertical = scale.axis === "extendY" || scale.axis === "bendY";
+            if (scale.axis === "region" || scale.axis === "deform")
+              text = glyphDragReadout(scale.axis, end.x - start.x, end.y - start.y);
+            else if (scale.axis === "bendX" || scale.axis === "bendY")
+              text = glyphDragReadout(scale.axis, vertical ? end.x - start.x : end.y - start.y);
+            else
+              text = glyphDragReadout(scale.axis, (vertical ? end.y - start.y : end.x - start.x) * scale.side);
+          }
+        }
+        setDragReadout((prev) => (prev === text ? prev : text));
+      }
       if (scaleDragRef.current?.axis === "deform")
         setDeformIndicator((state) =>
           updateFreeDeformIndicator(state, { type: "drag-move", point: world }),
@@ -1239,6 +1290,13 @@ export function StudioCanvas() {
           point: world,
         }),
       );
+    }
+    if (e.buttons === 0 && (e.pointerType === "mouse" || e.pointerType === "pen")) {
+      const el = e.target as Element;
+      const hovered = el.closest?.("[data-glyph-handle]")?.getAttribute("data-glyph-handle")
+        ?? el.closest?.("[data-glyph-region]")?.getAttribute("data-glyph-region")
+        ?? null;
+      setHoveredHandle((prev) => (prev === hovered ? prev : hovered));
     }
     const { point: snapped, snap: s } = resolveCursor(world);
     const anchor = draft?.points[draft.points.length - 1] ?? measureStart ?? null;
@@ -1347,6 +1405,7 @@ export function StudioCanvas() {
       if(e)queueGlyphHandlePosition(pt(e.clientX,e.clientY),toWorld(e.clientX,e.clientY));
       finishGlyphHandle();
       ribbonDragRef.current=null;joinDragRef.current=null;scaleDragRef.current=null;
+      setActiveHandle(null); setDragReadout(null);
       if (wasDeform) {
         // Mouse/pen keep a hover indicator at the release point when it is
         // still over the glyph; touch hides the indicator on release.
@@ -1782,16 +1841,27 @@ export function StudioCanvas() {
                   const point = semanticPartHandlePoint(regionItem.pathData!, regionItem.contourRoles, h.id);
                   return point ? [{ key: `sem:${h.id}`, label: h.label, color: "#a855f7", point }] : [];
                 });
-            const radius = 13 / view.zoom;
+            const radius = 9 / view.zoom;
             return (
               <g>
                 {handles.map((h) => {
                   const world = glyphPointToWorld(regionItem, h.point.x, h.point.y);
                   return (
                     <g key={h.key}>
-                      <circle data-glyph-region={h.key} cx={world.x} cy={world.y} r={radius}
-                        fill={h.color} fillOpacity="0.85" stroke="#fff" strokeWidth={1.5}
-                        vectorEffect="non-scaling-stroke" className="cursor-move" />
+                      <circle data-glyph-region={h.key} cx={world.x} cy={world.y}
+                        r={handleHitRadiusPx("touch") / view.zoom}
+                        fill="transparent" stroke="none" className="cursor-move" />
+                      {handleVisualState(h.key, hoveredHandle, activeHandle) !== "idle" && (
+                        <circle cx={world.x} cy={world.y} r={radius + 5 / view.zoom} fill="none"
+                          stroke={activeHandle === h.key ? "#ffffff" : h.color}
+                          strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                      )}
+                      <circle cx={world.x} cy={world.y}
+                        r={radius + (handleVisualState(h.key, hoveredHandle, activeHandle) === "active" ? 3 / view.zoom : handleVisualState(h.key, hoveredHandle, activeHandle) === "hover" ? 2 / view.zoom : 0)}
+                        fill={h.color} fillOpacity="0.85"
+                        stroke={activeHandle === h.key ? "#fff" : "#111"}
+                        strokeWidth={1.5}
+                        vectorEffect="non-scaling-stroke" pointerEvents="none" />
                       <text x={world.x} y={world.y - radius - 3 / view.zoom} textAnchor="middle"
                         fontSize={11 / view.zoom} fill={h.color} pointerEvents="none">{h.label}</text>
                     </g>
@@ -1822,7 +1892,7 @@ export function StudioCanvas() {
             .filter((item) => item.id === selectedLetteringId && item.kind === "outline")
             .map((item) => <GlyphTransformHandles key={`resize-${item.id}`}
               item={letteringPreview?.id === item.id ? { ...item, ...letteringPreview.patch } : item}
-              zoom={view.zoom} />)}
+              zoom={view.zoom} hoveredEdge={hoveredHandle} activeEdge={activeHandle} />)}
           {/* Editable font-outline anchor and Bézier handles. Kept out of SVG exports. */}
           {editGlyphNodes && tool === "select" && (doc.lettering ?? []).filter((item) => item.id === selectedLetteringId && item.kind === "outline").map((item) =>
             <GlyphNodeOverlay key={`handles-${item.id}`} item={item}
@@ -2083,6 +2153,11 @@ export function StudioCanvas() {
           onNext={cycleOverlap}
           onDismiss={() => { setOverlapIds([]); overlapTapRef.current = null; }}
         />
+      )}
+      {dragReadout && (
+        <div dir="rtl" data-drag-readout className="pointer-events-none absolute bottom-12 left-1/2 -translate-x-1/2 rounded-md border border-border bg-card/90 px-3 py-1 text-[12px] font-medium text-foreground shadow-sm">
+          {dragReadout}
+        </div>
       )}
       {readout && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-md border border-border bg-card/90 px-3 py-1 font-mono text-[11px] text-foreground shadow-sm">

@@ -55,6 +55,20 @@ describe("touch glyph transform handles", () => {
     expect(nearestGlyphHandle(handles, { x: -10000, y: -10000 }, 1)).toBeUndefined();
     expect(nearestGlyphHandle(handles, { x: 0, y: 0 }, 0)).toBeUndefined();
   });
+  it("P06: touch reaches a handle from farther than mouse, visual size unchanged", () => {
+    const handles = [{ edge: "right" as const, x: 0, y: 0, axis: "scaleX" as const, side: 1 }];
+    // 25 screen px away at zoom 1: inside the 28px touch radius,
+    // outside the 22px mouse radius.
+    expect(nearestGlyphHandle(handles, { x: 25, y: 0 }, 1, "touch")?.edge).toBe("right");
+    expect(nearestGlyphHandle(handles, { x: 25, y: 0 }, 1, "mouse")).toBeUndefined();
+    expect(nearestGlyphHandle(handles, { x: 25, y: 0 }, 1, "pen")).toBeUndefined();
+    // Screen-constant at any zoom: 25px at zoom 2 is 12.5 world units,
+    // and at zoom 0.5 it is 50 world units.
+    expect(nearestGlyphHandle(handles, { x: 12.5, y: 0 }, 2, "touch")?.edge).toBe("right");
+    expect(nearestGlyphHandle(handles, { x: 12.5, y: 0 }, 2, "mouse")).toBeUndefined();
+    expect(nearestGlyphHandle(handles, { x: 50, y: 0 }, 0.5, "touch")?.edge).toBe("right");
+    expect(nearestGlyphHandle(handles, { x: 50, y: 0 }, 0.5, "mouse")).toBeUndefined();
+  });
   it("does not show invalid transforms for text drafts or missing outlines", () => {
     expect(glyphTransformHandles(createLettering(0, 0))).toEqual([]);
     expect(glyphTransformHandles({ ...glyph, pathData: "" })).toEqual([]);
