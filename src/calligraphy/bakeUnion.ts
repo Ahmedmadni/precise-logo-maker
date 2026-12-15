@@ -161,6 +161,27 @@ function polygonArea(geom:Geom):number{
   },0),0);
 }
 
+/** P07: shared filled-geometry access so boolean operations reuse the
+ * exact flattening/hole handling of the ribbon bake instead of a second
+ * engine. Coordinates are artboard (world) units. */
+export function filledGlyphGeometry(item: LetteringItem): Geom | null {
+  return filledGlyph(item);
+}
+export function geometryArea(geom: Geom): number {
+  return polygonArea(geom);
+}
+/** Clipper geometry -> editable outline pathData (y flipped to glyph space,
+ * matching bakeRibbonAsOutline's size-1000 outline convention). */
+export function geometryToOutlinePath(geom: Geom): string {
+  const polygons = geom as number[][][][];
+  return polygons.flatMap(poly => poly.map(ring => {
+    const vertices = ring.slice(0, -1);
+    if (vertices.length < 3) return "";
+    return "M " + vertices.map(([x, y], i) =>
+      (i ? "L " : "") + format(x!) + " " + format(-y!)).join(" ") + " Z";
+  })).filter(Boolean).join(" ");
+}
+
 export type BakeResult = { ok:true; outline:LetteringItem; sourceIds:string[] } |
   {ok:false; reason:string};
 

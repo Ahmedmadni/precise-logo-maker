@@ -112,7 +112,24 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   the original, instead of only deform/thickness/region. Covered by
   `handleInteraction.test.ts` and glyph-handle tests; real-device touch
   verification remains outstanding (see P0).
-- Next: P07 — boolean path operations.
+- P07 (boolean path operations): implemented on
+  `feat/path-boolean-operations`. Reuses the existing bakeUnion flattening
+  (0.25px Bézier tolerance, holes/even-odd) and polygon-clipping — no
+  parallel engine. `booleanGlyphOperation` provides union, subtract
+  (first minus rest), intersect, exclude (xor), divide (arrangement
+  faces), trim (front shape whole, overlaps cut from behind) and compound
+  (all contours under even-odd) for 2–12 selected glyph outlines, in
+  document order; results are real editable outlines, sources stay
+  recoverable hidden layers, one undo entry. Arabic "العمليات المنطقية"
+  tab in the multi-glyph controls. Known limits: curves are flattened to
+  polylines like the ribbon bake (original Bézier controls survive only in
+  the retained sources); operations act on glyph outlines, not yet on
+  arbitrary vector objects or open paths (rejected cleanly); divide/trim
+  produce several outlines sharing the same retained sources. Covered by
+  `src/calligraphy/__tests__/pathBooleans.test.ts` (closed/hole/compound/
+  curve/self-intersecting/open-path cases); real-device verification
+  remains outstanding (see P0).
+- Next: P08 — transparent overlap gaps.
 
 ## P2 — Authentic composition tools
 
