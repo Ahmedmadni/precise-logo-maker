@@ -162,7 +162,29 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   act on outline glyphs. Covered by
   `src/calligraphy/__tests__/multipleOutlines.test.ts`; real-device
   verification remains outstanding (see P0).
-- Next: P10 — Thuluth editor.
+- P10 (Thuluth workspace core): implemented on `feat/thuluth-workspace`.
+  A dedicated Arabic RTL «الثلث» workspace section aggregates the shared
+  engine for Thuluth composition from a blank page: adjustable nuqta
+  (dot-unit) proportion guides around the baseline with a reference alif
+  height (editor-only, never exported, settings persisted in the project
+  and validated on load; older projects omit them), baseline/ascender
+  guides, word compositions (cascade/arch/vertical/circle/ellipse/
+  interlock via the existing Kelk layout), stacking words in two tiers
+  (existing tier engine), horizontal/vertical stretch, ascender/descender
+  and head/tail region tools measured in nuqta (geometric upper/lower
+  bands, preferring contours the user labelled head/tail — no automatic
+  semantic alif/lam detection), and a nuqta measurement + approximate
+  ink-balance readout. Selecting a glyph no longer leaves the workspace.
+  Font honesty: no bundled font is a professional Thuluth font (Amiri /
+  Scheherazade / Noto Naskh are naskh, Aref Ruqaa is ruqaa, Gulzar is
+  nastaliq), so the panel says so and directs designers to import a
+  licensed Thuluth font; no Thuluth shaping/alternates are claimed.
+  Remaining P10 sub-stages, explicitly not done: a verified licensed
+  Thuluth font with reviewed shaping/alternates, stroke-aware (not
+  bounding-box) ascender tools, dedicated Thuluth mark-placement rules,
+  and real-device touch/stylus verification. Covered by
+  `src/calligraphy/__tests__/thuluth.test.ts`.
+- Next: P11 — Diwani / Jali Diwani editor.
 
 ## P2 — Authentic composition tools
 

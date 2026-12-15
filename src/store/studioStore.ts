@@ -16,6 +16,7 @@ import { booleanGlyphOperation, type PathBooleanOp } from "../calligraphy/pathBo
 import { applyOverlapGap, bakeOverlapGap, removeOverlapGap } from "../calligraphy/overlapGap";
 import { bakeGlyphOutlines } from "../calligraphy/multipleOutlines";
 import { defaultCalligraphyGuides, relayoutHarakat, remapMarksAfterRecomposition, snapGlyphToBaseline, type CalligraphyGuideSettings } from "../calligraphy/harakaAnchoring";
+import { sanitizeThuluthSettings, type ThuluthSettings } from "../calligraphy/thuluth";
 import type { Unit } from "../core/coordinates/units";
 import { toPx } from "../core/coordinates/units";
 import type { ViewTransform } from "../core/coordinates/view";
@@ -74,6 +75,8 @@ export interface DocumentState {
   glyphLibrary?: GlyphLibraryEntry[];
   /** Optional calligraphy guidelines, never included in SVG/PNG exports. */
   calligraphyGuides?: CalligraphyGuideSettings;
+  /** P10 Thuluth workspace proportion settings; older projects omit it. */
+  thuluth?: ThuluthSettings;
   /** Optional licensed user-supplied font, persisted with the .logo project. */
   customThuluthFont?: string;
   /** Optional raster picture pinned under the grids for tracing. Never exported. */
@@ -224,8 +227,8 @@ export interface StudioState {
   /** Editor-only join-gap guide. Never saved to .logo or exported. */
   joinGuide: JoinGuideSelection | null;
   setJoinGuide: (guide: JoinGuideSelection | null) => void;
-  workspaceSection: "text" | "ornaments" | "edit" | "layers" | "draw" | "advanced";
-  setWorkspaceSection: (section: "text" | "ornaments" | "edit" | "layers" | "draw" | "advanced") => void;
+  workspaceSection: "text" | "thuluth" | "ornaments" | "edit" | "layers" | "draw" | "advanced";
+  setWorkspaceSection: (section: "text" | "thuluth" | "ornaments" | "edit" | "layers" | "draw" | "advanced") => void;
   letteringMode: "words" | "marks" | "layers";
   setLetteringMode: (mode: "words" | "marks" | "layers") => void;
   selectLettering: (id: string | null) => void;
@@ -261,6 +264,7 @@ export interface StudioState {
   toggleBakedVersion: (id: string) => void;
   setCustomThuluthFont: (fontDataUrl: string) => void;
   setCalligraphyGuides: (patch: Partial<CalligraphyGuideSettings>) => void;
+  setThuluthSettings: (patch: Partial<ThuluthSettings>) => void;
   setLetteringBaselineOffset: (id: string, offset: number) => void;
   snap: SnapSettings;
   precision: PrecisionSettings;
@@ -594,7 +598,7 @@ export const useStudio = create<StudioState>()((set, get) => {
         selectedContourIndex: null, letteringPreview: null,
         editGlyphNodes: false, editGlyphContours: false, editJoinAnchors: false,
         joinGuide: null,
-        ...(id ? { workspaceSection: "edit" as const } : {}),
+        ...(id && get().workspaceSection !== "thuluth" ? { workspaceSection: "edit" as const } : {}),
       });
     },
     addLettering: (item) => {
@@ -906,6 +910,9 @@ export const useStudio = create<StudioState>()((set, get) => {
     setCustomThuluthFont: (fontDataUrl) => commit("Import licensed Arabic font", (doc) => ({ ...doc, customThuluthFont: fontDataUrl })),
     setCalligraphyGuides: (patch) => commit("Update calligraphy guides", (doc) => ({
       ...doc, calligraphyGuides: { ...(doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)), ...patch },
+    })),
+    setThuluthSettings: (patch) => commit("Update Thuluth proportions", (doc) => ({
+      ...doc, thuluth: sanitizeThuluthSettings({ ...sanitizeThuluthSettings(doc.thuluth), ...patch }),
     })),
     setLetteringBaselineOffset: (id, offset) => {
       if (!Number.isFinite(offset) || Math.abs(offset) > 10000) return;

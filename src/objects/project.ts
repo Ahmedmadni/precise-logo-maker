@@ -153,6 +153,14 @@ export const parseProject = (raw: string): DocumentState | null => {
     }
     // Treat a .logo file as untrusted too. A malformed bundled library
     // could otherwise enter the editor without the explicit JSON importer.
+    // P10 Thuluth proportion settings; older projects omit the field.
+    if (doc.thuluth !== undefined) {
+      const t = doc.thuluth;
+      if (!t || typeof t !== "object" || Array.isArray(t) ||
+          !Number.isFinite(t.nuqtaPx) || t.nuqtaPx < 2 || t.nuqtaPx > 200 ||
+          !Number.isFinite(t.alifNuqta) || t.alifNuqta < 1 || t.alifNuqta > 24 ||
+          typeof t.showNuqta !== "boolean") return null;
+    }
     if (doc.glyphLibrary !== undefined &&
       (!Array.isArray(doc.glyphLibrary) || !combineGlyphLibrary([], doc.glyphLibrary))) {
       return null;
