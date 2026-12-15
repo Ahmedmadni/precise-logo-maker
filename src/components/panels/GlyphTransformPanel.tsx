@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Copy, RotateCcw, Trash2, Move, PencilRuler, Waypoints, Shapes, Sparkles } from "lucide-react";
-import type { LetteringItem } from "../../calligraphy/model";
+import type { GlyphOutlineBand, LetteringItem } from "../../calligraphy/model";
 import { adjustOutlineRegionWidth, morphGlyphPixels, type MorphDirection, type MorphProfile, type MorphRegion } from "../../calligraphy/morph";
 import { moveOutlineNodeWithHandles, outlineNodes } from "../../calligraphy/pathEditor";
 import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
@@ -36,6 +36,8 @@ export function GlyphTransformPanel({ selected, siblings }: {
   const duplicate = useStudio((s) => s.duplicateLettering);
   const reorder = useStudio((s) => s.reorderLettering);
   const toggleBakedVersion = useStudio((s) => s.toggleBakedVersion);
+  const bakeOutlines = useStudio((s) => s.bakeGlyphOutlines);
+  const [outlineNotice, setOutlineNotice] = useState("");
   const editNodes = useStudio((s) => s.editGlyphNodes);
   const setEditNodes = useStudio((s) => s.setEditGlyphNodes);
   const selectedNode = useStudio((s) => s.selectedGlyphNodeId);
@@ -206,6 +208,76 @@ export function GlyphTransformPanel({ selected, siblings }: {
         <input type="color" className="h-10 w-20 cursor-pointer rounded-lg border border-border bg-background p-1"
           value={selected.color} onChange={(e) => update(selected.id, { color: e.target.value })} />
       </label>
+      {isOutline && <details className="rounded-lg border border-border p-3">
+        <summary className="cursor-pointer text-xs font-bold">الحدود المتعددة ({selected.outlines?.length ?? 0})</summary>
+        <div className="mt-3 space-y-3">
+          <p className="text-[11px] leading-5 text-muted-foreground">أشرطة هندسية حقيقية حول الحرف: خارجية أو مركزية أو داخلية، بسماكات وألوان متعددة وفواصل شفافة بينها تظهر على أي خلفية وتُصدَّر في SVG وPNG وPDF. الترتيب من الحرف إلى الخارج للحدود الخارجية.</p>
+          {(selected.outlines ?? []).map((band, index) => {
+            const patchBand = (patch: Partial<GlyphOutlineBand>) => update(selected.id, {
+              outlines: (selected.outlines ?? []).map((candidate) =>
+                candidate.id === band.id ? { ...candidate, ...patch } : candidate),
+            });
+            const moveBand = (direction: -1 | 1) => {
+              const next = [...(selected.outlines ?? [])];
+              const target = index + direction;
+              if (target < 0 || target >= next.length) return;
+              [next[index], next[target]] = [next[target]!, next[index]!];
+              update(selected.id, { outlines: next });
+            };
+            return <div key={band.id} className="space-y-2 rounded-lg border border-border p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold">حد {index + 1}</span>
+                <span className="flex gap-1">
+                  <button type="button" className={button} aria-label="تقديم الحد" onClick={() => moveBand(-1)}>↑</button>
+                  <button type="button" className={button} aria-label="تأخير الحد" onClick={() => moveBand(1)}>↓</button>
+                  <button type="button" className={button} aria-label="حذف الحد" onClick={() => update(selected.id, { outlines: (selected.outlines ?? []).filter((candidate) => candidate.id !== band.id) })}><Trash2 className="h-4 w-4" /></button>
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="block space-y-1 text-xs">الموضع
+                  <select className={input} value={band.position} onChange={(e) => patchBand({ position: e.target.value as GlyphOutlineBand["position"] })}>
+                    <option value="outside">خارجي</option>
+                    <option value="center">مركزي</option>
+                    <option value="inside">داخلي</option>
+                  </select>
+                </label>
+                <label className="block space-y-1 text-xs">الزوايا والوصلات
+                  <select className={input} value={band.join} onChange={(e) => patchBand({ join: e.target.value as GlyphOutlineBand["join"] })}>
+                    <option value="round">مستديرة</option>
+                    <option value="miter">حادّة</option>
+                    <option value="bevel">مشطوفة</option>
+                  </select>
+                </label>
+                <label className="block space-y-1 text-xs">السماكة (px)
+                  <input type="number" className={input} min={0} max={100} step={0.5} value={band.width} dir="ltr"
+                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) patchBand({ width: clamp(v, 0, 100) }); }} />
+                </label>
+                <label className="block space-y-1 text-xs">فاصل شفاف قبله (px)
+                  <input type="number" className={input} min={0} max={100} step={0.5} value={band.gap} dir="ltr"
+                    onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) patchBand({ gap: clamp(v, 0, 100) }); }} />
+                </label>
+              </div>
+              <label className="flex min-h-11 items-center justify-between gap-4 text-xs font-semibold">لون الحد
+                <input type="color" className="h-10 w-20 cursor-pointer rounded-lg border border-border bg-background p-1"
+                  value={/^#[0-9a-fA-F]{6}$/.test(band.color) ? band.color : "#d1a95e"}
+                  onChange={(e) => patchBand({ color: e.target.value })} />
+              </label>
+            </div>;
+          })}
+          <button type="button" className={button + " w-full"} disabled={(selected.outlines?.length ?? 0) >= 8}
+            onClick={() => update(selected.id, { outlines: [...(selected.outlines ?? []), {
+              id: `band-${crypto.randomUUID()}`, color: "#d1a95e", width: 4, gap: (selected.outlines?.length ?? 0) ? 3 : 0,
+              position: "outside", join: "round",
+            }] })}>
+            إضافة حد
+          </button>
+          {(selected.outlines?.length ?? 0) > 0 && <button type="button" className={button + " w-full"}
+            onClick={() => { const r = bakeOutlines(selected.id); setOutlineNotice(r.ok ? "تم تحويل الحدود إلى مسارات قابلة للتحرير خلف الحرف." : r.reason ?? "تعذر التحويل."); }}>
+            تحويل الحدود إلى مسارات
+          </button>}
+          {outlineNotice && <p role="status" className="text-xs">{outlineNotice}</p>}
+        </div>
+      </details>}
       <details open={showAdvancedCoordinates} onToggle={(event) => setShowAdvancedCoordinates(event.currentTarget.open)} className="rounded-lg border border-border p-3">
         <summary className="cursor-pointer text-xs font-bold">الإحداثيات الدقيقة (X / Y / الحجم)</summary>
         <div className="mt-3 grid grid-cols-2 gap-2">

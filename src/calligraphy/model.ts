@@ -24,6 +24,20 @@ export interface OverlapGap {
   width: number;
 }
 
+/** P09: one band of a multiple outline around a glyph. Bands render and
+ * export as true filled geometry (expanded minus shrunk silhouette), so
+ * the `gap` before a band is genuinely transparent, not painted over. */
+export interface GlyphOutlineBand {
+  id: string;
+  color: string;
+  /** Band thickness in artboard pixels. */
+  width: number;
+  /** Transparent space before this band, in artboard pixels. */
+  gap: number;
+  position: "outside" | "center" | "inside";
+  join: "round" | "miter" | "bevel";
+}
+
 export interface LetteringItem {
   id: string;
   kind: "text" | "haraka" | "outline" | "ornament" | "bridge";
@@ -81,6 +95,8 @@ export interface LetteringItem {
   glyphIndex?: number;
   /** Live transparent overlap gaps where this glyph passes behind others. */
   overlapGaps?: OverlapGap[];
+  /** Multiple outline bands, in stacking order per position. */
+  outlines?: GlyphOutlineBand[];
 }
 
 export const FONT_PRESETS: FontPreset[] = ["Amiri", "Aref Ruqaa", "Scheherazade New", "Gulzar", "Custom Thuluth", "Noto Naskh Arabic", "serif"];

@@ -1,7 +1,8 @@
 import type { Artboard, DocumentState } from "../store/studioStore";
 import { geometryToExportPathData } from "./render";
 import type { VectorObject } from "../core/geometry/types";
-import { letteringSvg, xmlEscape } from "../calligraphy/model";
+import { letteringSvg, overlapGapMaskId, validOverlapGaps, xmlEscape } from "../calligraphy/model";
+import { outlineBandsSvg } from "../calligraphy/multipleOutlines";
 
 /** Protect SVG exports from malformed imported project style values. */
 const safePaint = (value: string): string =>
@@ -61,7 +62,12 @@ export const buildSvgDocument = (
     ...letteringItems.filter((item) => item.kind === "bridge" && !item.hidden),
     ...letteringItems.filter((item) => item.kind !== "bridge" && !item.hidden),
   ];
-  const lettering = orderedLettering.map((item) => letteringSvg(item, letteringItems)).filter(Boolean).join("\n");
+  const lettering = orderedLettering.map((item) => {
+    const bands = outlineBandsSvg(item);
+    const maskedBands = bands && validOverlapGaps(item, letteringItems).length
+      ? `<g mask="url(#${overlapGapMaskId(item)})">\n${bands}\n</g>` : bands;
+    return [maskedBands, letteringSvg(item, letteringItems)].filter(Boolean).join("\n");
+  }).filter(Boolean).join("\n");
   const hasLiveCustomText = (doc.lettering ?? []).some((item) => !item.hidden && item.kind === "text" && item.font === "Custom Thuluth");
   const embeddedFont = hasLiveCustomText && doc.customThuluthFont && /^data:(?:font\/(?:ttf|otf|woff|woff2|sfnt)|application\/(?:octet-stream|x-font-ttf|font-woff));base64,[A-Za-z0-9+/=]+$/.test(doc.customThuluthFont)
     ? `  <defs><style>@font-face { font-family: "Custom Thuluth"; src: url("${doc.customThuluthFont}"); }</style></defs>\n`

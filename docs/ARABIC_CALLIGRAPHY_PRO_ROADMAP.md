@@ -146,7 +146,23 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   hidden/deleted front glyph disables its cut. Covered by
   `src/calligraphy/__tests__/overlapGap.test.ts`; real-device verification
   remains outstanding (see P0).
-- Next: P09 — multiple outlines.
+- P09 (multiple outlines): implemented on
+  `feat/multiple-glyph-outlines`. Up to 8 bands per glyph
+  (`outlines`: color/width/gap/position/join), each rendered and exported
+  as true filled geometry (offset silhouette minus offset silhouette,
+  reusing bakeUnion flattening and the P08 ring offset with round/miter/
+  bevel joins), so transparent gaps between bands are real transparency
+  in canvas, SVG and SVG-rasterised PNG/PDF. Outside bands stack outward
+  in array order, inside bands inward, center bands straddle the ink
+  edge; bands follow the glyph live and are cut by live overlap-gap
+  masks. Arabic "الحدود المتعددة" section in the glyph panel with
+  add/remove/reorder and bake-to-paths (separate editable outline items
+  behind the glyph). Known limits: band geometry is recomputed from the
+  flattened outline (curves become polylines in the band only), and bands
+  act on outline glyphs. Covered by
+  `src/calligraphy/__tests__/multipleOutlines.test.ts`; real-device
+  verification remains outstanding (see P0).
+- Next: P10 — Thuluth editor.
 
 ## P2 — Authentic composition tools
 
