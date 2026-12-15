@@ -222,6 +222,8 @@ export function StudioCanvas() {
   } | null>(null);
   const [freeDeform, setFreeDeform] = useState(false);
   const [deformRadius, setDeformRadius] = useState(300);
+  const [deformStrength, setDeformStrength] = useState(100);
+  const [deformSoftness, setDeformSoftness] = useState(100);
   const [deformIndicator, setDeformIndicator] = useState<FreeDeformIndicator | null>(null);
   const freeDeformItem =
     freeDeform &&
@@ -254,6 +256,7 @@ export function StudioCanvas() {
   const scaleDragRef = useRef<{
     id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform"; side: number;
     value: number; dimension: number; rotation: number; pivot: Point; bendRegion: MorphRegion; radius?: number;
+    strength?: number; falloff?: number;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
   const handleGesture=useRef<{lastClient:Point;source:LetteringItem[]|undefined}|null>(null);
@@ -760,7 +763,7 @@ export function StudioCanvas() {
       const edge = resizeNode?.getAttribute("data-glyph-handle");
       const glyph = doc.lettering?.find((item) => item.id === selectedLetteringId);
       if (freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-free-deform]")) {
-        scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius};
+        scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius,strength:deformStrength / 100,falloff:deformSoftness / 100};
         setDeformIndicator((state) =>
           updateFreeDeformIndicator(state, { type: "drag-start", glyphId: glyph.id, point: world }),
         );
@@ -928,7 +931,7 @@ export function StudioCanvas() {
           const start=worldToGlyphPoint(item,scale.start.x,scale.start.y);
           const end=worldToGlyphPoint(item,world.x,world.y);
           if(!start||!end)return null;
-          const path=deformOutlineRegion(item.pathData,start,{x:end.x-start.x,y:end.y-start.y},scale.radius??300);
+          const path=deformOutlineRegion(item.pathData,start,{x:end.x-start.x,y:end.y-start.y},scale.radius??300,{strength:scale.strength,falloff:scale.falloff});
           const patch=path?glyphMorphPatch(item,path):null;
           return patch?{id:item.id,patch}:null;
         }
@@ -1870,6 +1873,8 @@ export function StudioCanvas() {
           </label>
           <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>setFreeDeform(e.target.checked)}/> تشويه حر بالسحب</label>
           {freeDeform&&<label className="block text-xs">نصف قطر التأثير: {deformRadius}<input aria-label="نصف قطر التأثير" type="range" min="50" max="1000" step="25" value={deformRadius} onChange={e=>setDeformRadius(Number(e.target.value))} className="w-full"/></label>}
+          {freeDeform&&<label className="block text-xs">قوة التأثير: {deformStrength}%<input aria-label="قوة تأثير التشويه" type="range" min="25" max="200" step="5" value={deformStrength} onChange={e=>setDeformStrength(Number(e.target.value))} className="w-full"/></label>}
+          {freeDeform&&<label className="block text-xs">نعومة الانتقال: {deformSoftness}%<input aria-label="نعومة انتقال التشويه" type="range" min="50" max="300" step="25" value={deformSoftness} onChange={e=>setDeformSoftness(Number(e.target.value))} className="w-full"/></label>}
         </div>}
       {lassoEnabled&&<div data-canvas-ui dir="rtl" className="absolute left-1/2 top-3 z-20 w-max max-w-[min(92%,24rem)] max-h-[calc(100%-1.5rem)] -translate-x-1/2 overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-border bg-card p-2 shadow-md" onPointerDown={e=>e.stopPropagation()} onPointerMove={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()} onPointerCancel={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
         <p className="px-1 py-1 text-xs">{guideLayer.edit?"اخرج من تحرير الأدلة أولًا.":lassoNotice||(glyphLasso?"حدد مراكز الحروف ثم اسحب حرفًا محددًا.":nodeLassoId?"حدد النقاط بالرسم حولها، ثم اسحب نقطة محددة.":"التحديد الحر: ارسم حول الأشكال")}</p>
