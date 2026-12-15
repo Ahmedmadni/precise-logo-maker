@@ -30,6 +30,22 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
 - [ ] Include safety constraints for joins and contours: prevent self-intersections when practical, preserve intentional holes, support inspection and undo.
 - [ ] Support glyph component/ligature preservation or explicit remapping on re-shaping so edits are never silently detached.
 
+## Implementation log
+
+- P01 (free-deformation influence indicator): implemented on
+  `feat/free-deform-influence-overlay`. The selected outline now shows a
+  pointer-transparent circular/elliptical influence overlay on mouse/pen
+  hover and during mouse/pen/touch drags. Its centre stays at the gesture
+  origin, the outline is mapped through the glyph's size, non-uniform scale,
+  skew and rotation, stroke/dash/label sizes stay screen-constant across
+  zoom, and the drag vector plus local-unit displacement are shown while
+  dragging. It hides on release (touch), cancel/Escape, selection change and
+  leaving free-deform mode, and it is editor-only state outside the document,
+  so SVG/PNG/PDF export is unaffected. Covered by
+  `src/components/canvas/__tests__/freeDeformInfluence.test.ts`; real-device
+  touch verification remains outstanding (see P0).
+- Next: P02 — improve free-deformation range, strength and falloff controls.
+
 ## P2 — Authentic composition tools
 
 - [ ] Separate letter construction styles and script presets (Thuluth, Diwani, Ruqaa, Naskh, Kufic) from mere font names; each must have script-appropriate tools and reviewed examples.
