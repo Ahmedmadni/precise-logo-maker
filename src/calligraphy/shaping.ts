@@ -97,6 +97,11 @@ export function shapeArabicWithFont(font: Font, options: ComposeOptions): Letter
     if (!run.glyphs?.length || run.glyphs.length !== run.positions?.length) {
       throw new Error("تعذر تشكيل الكلمة بهذا الخط: " + token);
     }
+    // P14: .notdef (glyph 0) means the font has no glyph for a character;
+    // fail visibly instead of silently drawing a placeholder box.
+    if (run.glyphs.some((glyph) => glyph.id === 0)) {
+      throw new Error("يحتوي النص على حرف لا يدعمه الخط المختار: " + token + " — غيّر الخط أو احذف الحرف غير المدعوم.");
+    }
     return { word: token, run, width: run.positions.reduce((sum, p) => sum + p.xAdvance, 0) };
   });
   const totalWidth = runs.reduce((sum, entry) => sum + entry.width, 0);

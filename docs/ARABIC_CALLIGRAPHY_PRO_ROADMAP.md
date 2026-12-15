@@ -260,7 +260,19 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   gradient fills, a canvas eyedropper tool (copy appearance covers the
   object-to-object case), grouping arbitrary objects, and real-device
   touch verification (P0).
-- Next: P14 — Arabic text shaping and fonts gap review.
+- P14 (Arabic shaping and fonts — gap review, first slice): implemented on
+  `feat/shaping-unsupported-glyphs`. Audit found already sound: whole-word
+  OpenType shaping via fontkit (contextual forms/ligatures preserved),
+  RTL word groups, preserved repeated whitespace/tabs, combining-mark
+  positioning, font-advertised alternates only, bundled OFL fonts with
+  custom import and size bounds. Gap fixed: characters the chosen font
+  does not support shaped to .notdef (glyph 0) and drew a placeholder
+  silently; shaping now fails visibly with an Arabic message naming the
+  word. Remaining P14 sub-stages, explicitly not done: multi-line
+  composition with baselines/leading, variable-font support, mixed
+  Arabic/Latin/numeral run ordering review, and licensed-font coverage
+  reporting per script workspace. Covered by shaping tests.
+- Next: P15 — project management, save and recovery gap review.
 
 ## P2 — Authentic composition tools
 
