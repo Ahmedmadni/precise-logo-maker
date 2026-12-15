@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, ChevronLeft, Circle, Eye, EyeOff, Layers3, MousePointer2, PenLine, Search, Sparkles, Type, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronLeft, Circle, Copy, Eye, EyeOff, Layers3, Lock, LockOpen, MousePointer2, PenLine, Pencil, Search, Sparkles, Type, X } from "lucide-react";
 import { useStudio } from "../../store/studioStore";
 import {
   letteringLayerLabel, layerCategoryForItem, matchesLayerCategory, matchesLayerSearch,
   type LayerCategory,
 } from "./layerCatalog";
 
-const row = "flex min-h-11 w-full items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-start text-xs text-foreground transition-colors hover:border-primary/50 hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary";
+const row = "flex min-h-11 flex-wrap w-full items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-start text-xs text-foreground transition-colors hover:border-primary/50 hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary";
 const filters: { id: LayerCategory; title: string }[] = [
   { id: "all", title: "الكل" },
   { id: "words", title: "الكلمات" },
@@ -23,6 +23,30 @@ export function StudioLayersPanel() {
   const selectShapes = useStudio((s) => s.setSelection);
   const setSection = useStudio((s) => s.setWorkspaceSection);
   const setHidden = useStudio((s) => s.setLetteringHidden);
+  const renameLettering = useStudio((s) => s.renameLettering);
+  const setLocked = useStudio((s) => s.setLetteringLocked);
+  const duplicateLettering = useStudio((s) => s.duplicateLettering);
+  const reorderLettering = useStudio((s) => s.reorderLettering);
+  const setGroupHidden = useStudio((s) => s.setLetteringGroupHidden);
+  const setGroupLocked = useStudio((s) => s.setLetteringGroupLocked);
+  const duplicateGroup = useStudio((s) => s.duplicateLetteringGroup);
+  const setObjectVisible = useStudio((s) => s.setObjectVisible);
+  const setObjectLocked = useStudio((s) => s.setObjectLocked);
+  const duplicateObject = useStudio((s) => s.duplicateObject);
+  const reorderObject = useStudio((s) => s.reorderObject);
+  const renameObject = useStudio((s) => s.renameObject);
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
+  const iconBtn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary";
+  const renameRow = (id: string, current: string, apply: (name: string) => void) => editing?.id === id ? (
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      <input autoFocus value={editing.draft} maxLength={80} aria-label="اسم الطبقة الجديد"
+        onChange={(e) => setEditing({ id, draft: e.target.value })}
+        onKeyDown={(e) => { if (e.key === "Enter") { apply(editing.draft); setEditing(null); } if (e.key === "Escape") setEditing(null); }}
+        className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-background px-2 text-sm" />
+      <button type="button" aria-label="حفظ اسم الطبقة" className={iconBtn}
+        onClick={() => { apply(editing.draft); setEditing(null); }}><Check className="h-4 w-4" /></button>
+    </span>
+  ) : null;
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<LayerCategory>("all");
   const [opened, setOpened] = useState<Record<string, boolean>>({});
@@ -133,6 +157,19 @@ export function StudioLayersPanel() {
                 {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
               </span>
             </button>
+            <div className="flex items-center gap-1 border-t border-border px-2 py-1" aria-label="إجراءات طبقة الكلمة">
+              <button type="button" className={iconBtn} title={glyphs.every((g) => g.hidden) ? "إظهار الكلمة" : "إخفاء الكلمة"}
+                aria-label={glyphs.every((g) => g.hidden) ? "إظهار طبقة الكلمة" : "إخفاء طبقة الكلمة"}
+                onClick={() => setGroupHidden(groupId, !glyphs.every((g) => g.hidden))}>
+                {glyphs.every((g) => g.hidden) ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button>
+              <button type="button" className={iconBtn} title={glyphs.every((g) => g.locked) ? "فتح قفل الكلمة" : "قفل الكلمة"}
+                aria-label={glyphs.every((g) => g.locked) ? "فتح قفل طبقة الكلمة" : "قفل طبقة الكلمة"}
+                onClick={() => setGroupLocked(groupId, !glyphs.every((g) => g.locked))}>
+                {glyphs.every((g) => g.locked) ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}</button>
+              <button type="button" className={iconBtn} title="نسخ الكلمة" aria-label="نسخ طبقة الكلمة"
+                onClick={() => duplicateGroup(groupId)}><Copy className="h-4 w-4" /></button>
+              <span className="text-[11px] text-muted-foreground">{glyphs.some((g) => g.locked) ? "مقفلة" : ""}</span>
+            </div>
             {expanded && <div className="space-y-1 border-t border-border p-2">
               {glyphs.map((item, i) => (
                 <div key={item.id} className={row + (glyphId === item.id ? " border-primary/70 bg-primary/10" : "")}>
@@ -141,10 +178,23 @@ export function StudioLayersPanel() {
                     onClick={() => selectLetter(item.id)}>
                     <MousePointer2 className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
                     <span className={`min-w-0 flex-1 truncate ${item.hidden ? "text-muted-foreground" : ""}`}>
-                      شكل حرفي {item.glyphIndex !== undefined ? item.glyphIndex + 1 : i + 1}
-                      {item.hidden ? " (مخفي)" : ""}
+                      {item.name || `شكل حرفي ${item.glyphIndex !== undefined ? item.glyphIndex + 1 : i + 1}`}
+                      {item.hidden ? " (مخفي)" : ""}{item.locked ? " (مقفل)" : ""}
                     </span>
                   </button>
+                  {renameRow(item.id, item.name ?? "", (name) => renameLettering(item.id, name))}
+                  <button type="button" className={iconBtn} title="تسمية الطبقة" aria-label="تسمية طبقة الحرف"
+                    onClick={() => setEditing({ id: item.id, draft: item.name ?? "" })}><Pencil className="h-4 w-4" /></button>
+                  <button type="button" className={iconBtn} title={item.locked ? "فتح القفل" : "قفل الطبقة"}
+                    aria-label={item.locked ? "فتح قفل طبقة الحرف" : "قفل طبقة الحرف"}
+                    onClick={() => setLocked(item.id, !item.locked)}>
+                    {item.locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}</button>
+                  <button type="button" className={iconBtn} title="نسخ الطبقة" aria-label="نسخ طبقة الحرف"
+                    onClick={() => duplicateLettering(item.id)}><Copy className="h-4 w-4" /></button>
+                  <button type="button" className={iconBtn} title="تقديم الطبقة" aria-label="تقديم طبقة الحرف للأمام"
+                    onClick={() => reorderLettering(item.id, 1)}><ArrowUp className="h-4 w-4" /></button>
+                  <button type="button" className={iconBtn} title="تأخير الطبقة" aria-label="تأخير طبقة الحرف للخلف"
+                    onClick={() => reorderLettering(item.id, -1)}><ArrowDown className="h-4 w-4" /></button>
                   <button type="button" onClick={() => setHidden(item.id, !item.hidden)}
                     aria-label={item.hidden ? "إظهار هذا الحرف" : "إخفاء هذا الحرف"}
                     title={item.hidden ? "إظهار" : "إخفاء"}
@@ -175,8 +225,22 @@ export function StudioLayersPanel() {
               <span className={`min-w-0 flex-1 text-start ${item.hidden ? "text-muted-foreground" : ""}`}>
                 <span className="block truncate">{letteringLayerLabel(item)}{item.hidden ? " (مخفي)" : ""}</span>
                 {owner && <span className="block truncate text-[11px] text-muted-foreground">مرتبطة بكلمة {owner}</span>}
+                {item.locked && <span className="block text-[11px] text-muted-foreground">مقفلة</span>}
               </span>
             </button>
+            {renameRow(item.id, item.name ?? "", (name) => renameLettering(item.id, name))}
+            <button type="button" className={iconBtn} title="تسمية الطبقة" aria-label="تسمية الطبقة"
+              onClick={() => setEditing({ id: item.id, draft: item.name ?? "" })}><Pencil className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title={item.locked ? "فتح القفل" : "قفل الطبقة"}
+              aria-label={item.locked ? "فتح قفل الطبقة" : "قفل الطبقة"}
+              onClick={() => setLocked(item.id, !item.locked)}>
+              {item.locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}</button>
+            <button type="button" className={iconBtn} title="نسخ الطبقة" aria-label="نسخ الطبقة"
+              onClick={() => duplicateLettering(item.id)}><Copy className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title="تقديم الطبقة" aria-label="تقديم الطبقة للأمام"
+              onClick={() => reorderLettering(item.id, 1)}><ArrowUp className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title="تأخير الطبقة" aria-label="تأخير الطبقة للخلف"
+              onClick={() => reorderLettering(item.id, -1)}><ArrowDown className="h-4 w-4" /></button>
             <button type="button" onClick={() => setHidden(item.id, !item.hidden)}
               aria-label={item.hidden ? "إظهار هذا العنصر" : "إخفاء هذا العنصر"}
               title={item.hidden ? "إظهار" : "إخفاء"}
@@ -192,13 +256,34 @@ export function StudioLayersPanel() {
           <span>الأشكال الهندسية</span><span>{visibleShapes.length}</span>
         </h4>
         {visibleShapes.map((item) => (
-          <button type="button" key={item.id} aria-current={selection.includes(item.id) ? "true" : undefined}
-            className={row + (selection.includes(item.id) ? " border-primary/70 bg-primary/10" : "")}
-            onClick={() => selectObject(item.id)}>
-            <Circle className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-start">{item.name || "شكل هندسي"}</span>
-            <span className="text-[11px] text-muted-foreground">تعديل</span>
-          </button>
+          <div key={item.id}
+            className={row + (selection.includes(item.id) ? " border-primary/70 bg-primary/10" : "")}>
+            <button type="button" aria-current={selection.includes(item.id) ? "true" : undefined}
+              className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-start"
+              onClick={() => selectObject(item.id)}>
+              <Circle className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className={`min-w-0 flex-1 truncate ${item.visible ? "" : "text-muted-foreground"}`}>
+                {item.name || "شكل هندسي"}{item.visible ? "" : " (مخفي)"}{item.locked ? " (مقفل)" : ""}
+              </span>
+            </button>
+            {renameRow(item.id, item.name, (name) => renameObject(item.id, name || item.name))}
+            <button type="button" className={iconBtn} title="تسمية الطبقة" aria-label="تسمية طبقة الشكل"
+              onClick={() => setEditing({ id: item.id, draft: item.name })}><Pencil className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title={item.locked ? "فتح القفل" : "قفل الطبقة"}
+              aria-label={item.locked ? "فتح قفل طبقة الشكل" : "قفل طبقة الشكل"}
+              onClick={() => setObjectLocked(item.id, !item.locked)}>
+              {item.locked ? <Lock className="h-4 w-4" /> : <LockOpen className="h-4 w-4" />}</button>
+            <button type="button" className={iconBtn} title="نسخ الطبقة" aria-label="نسخ طبقة الشكل"
+              onClick={() => duplicateObject(item.id)}><Copy className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title="تقديم الطبقة" aria-label="تقديم طبقة الشكل للأمام"
+              onClick={() => reorderObject(item.id, 1)}><ArrowUp className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title="تأخير الطبقة" aria-label="تأخير طبقة الشكل للخلف"
+              onClick={() => reorderObject(item.id, -1)}><ArrowDown className="h-4 w-4" /></button>
+            <button type="button" className={iconBtn} title={item.visible ? "إخفاء" : "إظهار"}
+              aria-label={item.visible ? "إخفاء طبقة الشكل" : "إظهار طبقة الشكل"}
+              onClick={() => setObjectVisible(item.id, !item.visible)}>
+              {item.visible ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}</button>
+          </div>
         ))}
       </section>}
     </div>

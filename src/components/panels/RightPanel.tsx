@@ -243,6 +243,12 @@ function PaintSection() {
   const selection = useStudio((s) => s.selection);
   const objects = useStudio((s) => s.doc.objects);
   const setSelectionStyle = useStudio((s) => s.setSelectionStyle);
+  const favoriteColors = useStudio((s) => s.doc.favoriteColors ?? []);
+  const toggleFavorite = useStudio((s) => s.toggleFavoriteColor);
+  const appearanceClipboard = useStudio((s) => s.appearanceClipboard);
+  const copyAppearance = useStudio((s) => s.copySelectionAppearance);
+  const pasteAppearance = useStudio((s) => s.pasteAppearanceToSelection);
+  const [appearanceNotice, setAppearanceNotice] = useState("");
   const first = objects.find((o) => selection.includes(o.id));
 
   if (!first) {
@@ -405,6 +411,39 @@ function PaintSection() {
           onChange={(e) => setSelectionStyle({ opacity: Number(e.target.value) }, "Change opacity")}
         />
       </label>
+
+      <div className="space-y-2" dir="rtl">
+        <span className={labelCls}>المظهر والألوان المفضلة</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button type="button" className="min-h-11 rounded-lg border border-border px-2 text-xs font-semibold hover:bg-accent"
+            onClick={() => setAppearanceNotice(copyAppearance() ? "تم نسخ مظهر الشكل المحدد." : "حدّد شكلًا أولًا.")}>
+            نسخ المظهر
+          </button>
+          <button type="button" disabled={!appearanceClipboard}
+            className="min-h-11 rounded-lg border border-border px-2 text-xs font-semibold hover:bg-accent disabled:opacity-40"
+            onClick={() => setAppearanceNotice(pasteAppearance() ? "تم لصق المظهر على التحديد." : "تعذر اللصق: التحديد مقفل أو فارغ.")}>
+            لصق المظهر
+          </button>
+        </div>
+        {appearanceNotice && <p role="status" className="text-[11px] text-muted-foreground">{appearanceNotice}</p>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" className="min-h-11 rounded-lg border border-border px-2 text-xs hover:bg-accent"
+            onClick={() => toggleFavorite(filled ? style.fill : style.stroke)}>
+            {favoriteColors.includes((filled ? style.fill : style.stroke).toLowerCase()) ? "إزالة اللون الحالي من المفضلة" : "حفظ اللون الحالي في المفضلة"}
+          </button>
+          {favoriteColors.map((color) => (
+            <span key={color} className="flex flex-col gap-1">
+              <button type="button" aria-label={`تطبيق اللون المفضل ${color} على الحد`}
+                className="h-6 w-6 rounded-full border border-border" style={{ background: color }}
+                onClick={() => setSelectionStyle({ stroke: color }, "Apply favourite stroke colour")} />
+              <button type="button" aria-label={`تطبيق اللون المفضل ${color} على التعبئة`}
+                className="h-3 w-6 rounded-sm border border-border" style={{ background: color }}
+                onClick={() => setSelectionStyle({ fill: color }, "Apply favourite fill colour")} />
+            </span>
+          ))}
+        </div>
+        {favoriteColors.length === 0 && <p className="text-[11px] text-muted-foreground">لا ألوان مفضلة محفوظة في هذا المشروع بعد.</p>}
+      </div>
 
       <p className="text-[11px] text-muted-foreground">{t("Applies to every selected object.")}</p>
       <p className="text-[11px] text-muted-foreground">

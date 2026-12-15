@@ -886,7 +886,7 @@ export function StudioCanvas() {
         beginNodePreview({ id: editItem.id, path: editItem.pathData });
         return;
       }
-      const validIds = new Set((doc.lettering ?? []).map((item) => item.id));
+      const validIds = new Set((doc.lettering ?? []).filter((item) => !item.locked).map((item) => item.id)); // P13: locked layers are not canvas-selectable
       const stack = uniqueGlyphStack(
         document.elementsFromPoint(e.clientX, e.clientY)
           .map((element) => element.closest("[data-lettering-id]")?.getAttribute("data-lettering-id") ?? ""),

@@ -21,6 +21,7 @@ export function matchesLayerSearch(query: string, ...terms: (string | null | und
 }
 
 export function letteringLayerLabel(item: LetteringItem): string {
+  if (item.name?.trim()) return item.name.trim();
   if (item.kind === "haraka") return harakaLabels.get(item.mark ?? "fatha") ?? "حركة تشكيل";
   if (item.kind === "ornament") return ornamentLabels.get(item.ornament ?? "leaf") ?? "زخرفة";
   if (item.kind === "bridge") return "وصلة منحنية بين الحروف";
