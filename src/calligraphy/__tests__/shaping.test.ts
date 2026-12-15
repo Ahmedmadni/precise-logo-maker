@@ -68,6 +68,11 @@ describe("real OpenType Arabic outlines", () => {
     expect(range(tabbed)).toBeGreaterThan(range(spaced));
   });
 
+  it("fails visibly instead of drawing .notdef for unsupported characters", () => {
+    expect(() => shapeArabicWithFont(font, { ...opts, phrase: "سلام\u4e2d" }))
+      .toThrow(/لا يدعمه الخط/);
+  });
+
   it("positions combining vowel marks by OpenType layout rather than isolating Unicode letters", () => {
     const withMarks = shapeArabicWithFont(font, opts);
     const withoutMarks = shapeArabicWithFont(font, { ...opts, phrase: "سلام" });
