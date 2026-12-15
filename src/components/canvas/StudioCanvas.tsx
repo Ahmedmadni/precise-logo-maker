@@ -36,7 +36,7 @@ import {lassoHits,combineLassoSelection,lassoNodeIndices,combineNodeSelection,ty
 import { createLettering, type LetteringItem } from "../../calligraphy/model";
 import { applyLetteringPatch } from "../../calligraphy/letteringPatch";
 import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligraphy/groupSelection";
-import {preciseGlyphBounds, morphOutline, bendOutline, deformOutlineRegion, type MorphRegion} from "../../calligraphy/morph";
+import {preciseGlyphBounds, morphOutline, bendOutline, deformOutlineRegion, adjustOutlineThickness, thicknessAmountFromDrag, type MorphRegion} from "../../calligraphy/morph";
 import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
 import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
@@ -221,12 +221,34 @@ export function StudioCanvas() {
     geometry: NonNullable<ReturnType<typeof ribbonHandleGeometry>>;
   } | null>(null);
   const [freeDeform, setFreeDeform] = useState(false);
+  const [thicknessMode, setThicknessMode] = useState(false);
+  const [thicknessRadius, setThicknessRadius] = useState(300);
+  const [thicknessSoftness, setThicknessSoftness] = useState(100);
+  const [thicknessWhole, setThicknessWhole] = useState(false);
+  const [thicknessAmount, setThicknessAmount] = useState(20);
   const [deformRadius, setDeformRadius] = useState(300);
   const [deformStrength, setDeformStrength] = useState(100);
   const [deformSoftness, setDeformSoftness] = useState(100);
   const [deformIndicator, setDeformIndicator] = useState<FreeDeformIndicator | null>(null);
   const freeDeformItem =
     freeDeform &&
+    !lassoEnabled &&
+    !knifeTarget &&
+    !editGlyphNodes &&
+    !editGlyphContours &&
+    !editJoinAnchors &&
+    tool === "select"
+      ? (doc.lettering ?? []).find(
+          (item) =>
+            item.id === selectedLetteringId &&
+            item.kind === "outline" &&
+            item.pathData &&
+            !item.hidden,
+        )
+      : undefined;
+  const thicknessItem =
+    thicknessMode &&
+    !freeDeform &&
     !lassoEnabled &&
     !knifeTarget &&
     !editGlyphNodes &&
@@ -254,9 +276,9 @@ export function StudioCanvas() {
   }, [selectedLetteringId]);
   const [bendRegion, setBendRegion] = useState<MorphRegion>("outer-half");
   const scaleDragRef = useRef<{
-    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform"; side: number;
+    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform" | "thickness"; side: number;
     value: number; dimension: number; rotation: number; pivot: Point; bendRegion: MorphRegion; radius?: number;
-    strength?: number; falloff?: number;
+    strength?: number; falloff?: number; startClient?: Point; whole?: boolean;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
   const handleGesture=useRef<{lastClient:Point;source:LetteringItem[]|undefined}|null>(null);
@@ -483,7 +505,7 @@ export function StudioCanvas() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if(e.target instanceof HTMLElement&&(e.target.isContentEditable||["INPUT","TEXTAREA","SELECT","BUTTON"].includes(e.target.tagName)))return;
-      if (e.key === "Escape" && scaleDragRef.current?.axis === "deform") cancelActiveInteraction();
+      if (e.key === "Escape" && (scaleDragRef.current?.axis === "deform" || scaleDragRef.current?.axis === "thickness")) cancelActiveInteraction();
       if (e.code === "Space") setSpaceDown(true);
       if (e.key === "Shift") setShiftDown(true);
     };
@@ -762,6 +784,11 @@ export function StudioCanvas() {
         ? target.closest("[data-glyph-handle]") : null;
       const edge = resizeNode?.getAttribute("data-glyph-handle");
       const glyph = doc.lettering?.find((item) => item.id === selectedLetteringId);
+      if (thicknessMode && !freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-thickness]")) {
+        scaleDragRef.current = {id:glyph.id,start:world,axis:"thickness",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:thicknessRadius,falloff:thicknessSoftness / 100,whole:thicknessWhole,startClient:pt(e.clientX,e.clientY)};
+        beginHandleGesture(pt(e.clientX,e.clientY));
+        return;
+      }
       if (freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-free-deform]")) {
         scaleDragRef.current = {id:glyph.id,start:world,axis:"deform",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:deformRadius,strength:deformStrength / 100,falloff:deformSoftness / 100};
         setDeformIndicator((state) =>
@@ -925,6 +952,18 @@ export function StudioCanvas() {
       }
       if(scale){
         const dx=world.x-scale.start.x,dy=world.y-scale.start.y;
+        if(scale.axis==="thickness"){
+          const item=gesture.source?.find(entry=>entry.id===scale.id);
+          if(!item?.pathData||!scale.startClient)return null;
+          const center=worldToGlyphPoint(item,scale.start.x,scale.start.y);
+          if(!center)return null;
+          // Always recompute from the gesture-start outline: no accumulation
+          // across frames, and glyphMorphPatch carries join anchors along.
+          const amount=thicknessAmountFromDrag(scale.startClient,client);
+          const path=adjustOutlineThickness(item.pathData,amount,scale.whole?{}:{center,radius:scale.radius??300,softness:scale.falloff});
+          const patch=path?glyphMorphPatch(item,path):null;
+          return patch?{id:item.id,patch}:null;
+        }
         if(scale.axis==="deform"){
           const item=gesture.source?.find(entry=>entry.id===scale.id);
           if(!item?.pathData)return null;
@@ -1661,6 +1700,23 @@ export function StudioCanvas() {
               zoom={view.zoom}
             />
           )}
+          {thicknessItem && (() => {
+            const bounds = preciseGlyphBounds(thicknessItem);
+            return bounds ? (
+              <rect
+                data-thickness="true"
+                x={bounds.x}
+                y={bounds.y}
+                width={Math.max(1, bounds.width)}
+                height={Math.max(1, bounds.height)}
+                fill="transparent"
+                stroke="#2dd4bf"
+                strokeDasharray="4 4"
+                vectorEffect="non-scaling-stroke"
+                className="cursor-ns-resize"
+              />
+            ) : null;
+          })()}
           {/* Touch-accessible stretch and rotation handles; not exported. */}
           {!editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool === "select" && (doc.lettering ?? [])
             .filter((item) => item.id === selectedLetteringId && item.kind === "outline")
@@ -1871,7 +1927,25 @@ export function StudioCanvas() {
               <option value="whole">كامل المسار</option>
             </select>
           </label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>setFreeDeform(e.target.checked)}/> تشويه حر بالسحب</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>{setFreeDeform(e.target.checked);if(e.target.checked)setThicknessMode(false);}}/> تشويه حر بالسحب</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={thicknessMode} onChange={e=>{setThicknessMode(e.target.checked);if(e.target.checked)setFreeDeform(false);}}/> سماكة الحرف بالسحب</label>
+          {thicknessMode&&<p className="text-[11px] text-muted-foreground">اسحب داخل إطار الحرف: لأعلى/يمين للتسميك، ولأسفل/يسار للترقيق. مركز المنطقة هو بداية السحب، وEscape للإلغاء.</p>}
+          {thicknessMode&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={thicknessWhole} onChange={e=>setThicknessWhole(e.target.checked)}/> الحرف بالكامل</label>}
+          {thicknessMode&&!thicknessWhole&&<label className="block text-xs">نصف قطر منطقة السماكة: {thicknessRadius}<input aria-label="نصف قطر منطقة السماكة" type="range" min="50" max="1000" step="25" value={thicknessRadius} onChange={e=>setThicknessRadius(Number(e.target.value))} className="w-full"/></label>}
+          {thicknessMode&&!thicknessWhole&&<label className="block text-xs">نعومة تدرج السماكة: {thicknessSoftness}%<input aria-label="نعومة تدرج السماكة" type="range" min="50" max="300" step="25" value={thicknessSoftness} onChange={e=>setThicknessSoftness(Number(e.target.value))} className="w-full"/></label>}
+          {thicknessMode&&<label className="block text-xs">مقدار السماكة: {thicknessAmount}<input aria-label="مقدار السماكة" type="range" min="-50" max="80" step="2" value={thicknessAmount} onChange={e=>setThicknessAmount(Number(e.target.value))} className="w-full"/></label>}
+          {thicknessMode&&<button type="button" className="min-h-10 w-full rounded border border-border px-2 text-xs" onClick={()=>{
+            const item=(doc.lettering??[]).find(entry=>entry.id===selectedLetteringId&&entry.kind==="outline"&&entry.pathData&&!entry.hidden);
+            if(!item?.pathData||thicknessAmount===0)return;
+            const nodes=outlineNodes(item.pathData);
+            if(!nodes.length)return;
+            const center={x:(Math.min(...nodes.map(n=>n.x))+Math.max(...nodes.map(n=>n.x)))/2,y:(Math.min(...nodes.map(n=>n.y))+Math.max(...nodes.map(n=>n.y)))/2};
+            const path=adjustOutlineThickness(item.pathData,thicknessAmount,thicknessWhole?{}:{center,radius:thicknessRadius,softness:thicknessSoftness/100});
+            const patch=path?glyphMorphPatch(item,path):null;
+            if(!patch)return;
+            setLetteringPreview(item.id,patch);
+            commitLetteringPreview();
+          }}>تطبيق مقدار السماكة</button>}
           {freeDeform&&<label className="block text-xs">نصف قطر التأثير: {deformRadius}<input aria-label="نصف قطر التأثير" type="range" min="50" max="1000" step="25" value={deformRadius} onChange={e=>setDeformRadius(Number(e.target.value))} className="w-full"/></label>}
           {freeDeform&&<label className="block text-xs">قوة التأثير: {deformStrength}%<input aria-label="قوة تأثير التشويه" type="range" min="25" max="200" step="5" value={deformStrength} onChange={e=>setDeformStrength(Number(e.target.value))} className="w-full"/></label>}
           {freeDeform&&<label className="block text-xs">نعومة الانتقال: {deformSoftness}%<input aria-label="نعومة انتقال التشويه" type="range" min="50" max="300" step="25" value={deformSoftness} onChange={e=>setDeformSoftness(Number(e.target.value))} className="w-full"/></label>}

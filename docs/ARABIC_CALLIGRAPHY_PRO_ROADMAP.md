@@ -50,7 +50,25 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   defaults; the canvas exposes Arabic strength (25–200%) and transition
   softness (50–300%) sliders captured at gesture start, alongside the
   existing radius control. Covered by regional deformation tests.
-- Next: P03 — local glyph thickness control.
+- P03 (localized glyph thickness): implemented on
+  `feat/local-glyph-thickness`. `adjustOutlineThickness` moves anchors and
+  Bézier controls along contour normals as real vector geometry (not an SVG
+  stroke): whole-glyph or regional (centre + radius + smoothstep softness)
+  thickening/thinning, counter contours detected by nesting depth move
+  opposite to outer contours and are capped so counters cannot collapse in
+  one edit, thin separate contours are protected when thinning, and miter
+  factors are capped against spikes. The canvas adds an Arabic
+  drag-to-thicken/thin mode (screen-space drag, gesture-start outline as
+  baseline, one undo entry, Escape/pointer-cancel restores, join anchors
+  carried by `glyphMorphPatch`) plus radius/softness/amount sliders and a
+  numeric apply button. Known limits: this is a normal-offset approximation
+  of the existing point set (no new points are inserted and no boolean
+  cleanup runs), so extreme amounts on complex glyphs can still create
+  local self-intersections that undo can revert; attached harakat do not
+  move with thickness changes. Covered by
+  `src/calligraphy/__tests__/thickness.test.ts`; real-device touch
+  verification remains outstanding (see P0).
+- Next: P04 — head/body/tail glyph region controls.
 
 ## P2 — Authentic composition tools
 

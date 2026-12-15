@@ -296,3 +296,220 @@ export function deformOutlineRegion(d: string, center: CoordinatePair, delta: Co
   }).join(" ");
   return !changed ? d : warped.length <= 500_000 && parseOutline(warped) ? warped : null;
 }
+
+export interface ThicknessOptions {
+  /** Region centre in glyph-local font units. Omit for the whole glyph. */
+  center?: CoordinatePair | undefined;
+  /** Region radius in font units; omit/Infinity for the whole glyph. */
+  radius?: number | undefined;
+  /** Falloff exponent for the regional gradient, clamped to 0.25..4. */
+  softness?: number | undefined;
+}
+
+/** Hard bound for one thickness edit, in glyph-local font units per side. */
+export const MAX_THICKNESS_AMOUNT = 150;
+
+type ThicknessRef = { segment: number; pair: number };
+type ThicknessPoint = { point: CoordinatePair; refs: ThicknessRef[] };
+type ThicknessContour = {
+  points: ThicknessPoint[];
+  polygon: CoordinatePair[];
+  closed: boolean;
+  area: number;
+  minX: number; minY: number; maxX: number; maxY: number;
+  depth: number;
+};
+
+const thicknessPointInPolygon = (point: CoordinatePair, polygon: CoordinatePair[]): boolean => {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i]!, b = polygon[j]!;
+    if ((a.y > point.y) !== (b.y > point.y) &&
+        point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+};
+
+/**
+ * True geometric glyph-thickness adjustment: every anchor and Bézier control
+ * moves along the contour normal away from (positive amount) or toward
+ * (negative amount) the filled material, so the result is editable vector
+ * geometry — not an SVG stroke. Counter (hole) contours are detected by
+ * nesting depth and move opposite to outer contours, and their movement is
+ * capped relative to the counter size so a counter cannot collapse shut in
+ * one edit. Miter factors are capped to limit spikes/self-intersection at
+ * sharp corners. With a centre+radius the amount fades with a smoothstep
+ * gradient, leaving points outside the radius exactly unchanged.
+ */
+export function adjustOutlineThickness(
+  d: string,
+  amountInFontUnits: number,
+  options: ThicknessOptions = {},
+): string | null {
+  if (!Number.isFinite(amountInFontUnits)) return null;
+  const segments = parseOutline(d);
+  if (!segments?.length) return null;
+  if (amountInFontUnits === 0) return d;
+  const amount = Math.max(-MAX_THICKNESS_AMOUNT, Math.min(MAX_THICKNESS_AMOUNT, amountInFontUnits));
+  const center = options.center;
+  const radius = options.radius;
+  const regional = !!center && radius !== undefined && Number.isFinite(radius);
+  if (center && (!Number.isFinite(center.x) || !Number.isFinite(center.y))) return null;
+  if (radius !== undefined && radius !== Infinity && (!Number.isFinite(radius) || radius <= 0)) return null;
+  const softness = Number.isFinite(options.softness)
+    ? Math.max(0.25, Math.min(4, options.softness!)) : 1;
+
+  // Split into contours, keeping references back into the segment list and
+  // a flattened polygon (curves sampled) for area/nesting decisions.
+  const contours: ThicknessContour[] = [];
+  let contour: ThicknessContour | null = null;
+  let cursor: CoordinatePair | null = null;
+  const sample = (points: CoordinatePair[]) => {
+    for (let step = 1; step <= 8; step++) {
+      const t = step / 8;
+      let level = points;
+      while (level.length > 1) {
+        level = level.slice(0, -1).map((p, i) => ({
+          x: p.x + (level[i + 1]!.x - p.x) * t,
+          y: p.y + (level[i + 1]!.y - p.y) * t,
+        }));
+      }
+      contour!.polygon.push(level[0]!);
+    }
+  };
+  for (let index = 0; index < segments.length; index++) {
+    const segment = segments[index]!;
+    if (segment.cmd === "Z") {
+      if (contour) { contour.closed = true; contours.push(contour); contour = null; }
+      continue;
+    }
+    const points: CoordinatePair[] = [];
+    for (let pair = 0; pair < segment.values.length / 2; pair++) {
+      points.push({ x: segment.values[pair * 2]!, y: segment.values[pair * 2 + 1]! });
+    }
+    if (segment.cmd === "M") {
+      if (contour) contours.push(contour);
+      contour = { points: [], polygon: [points[0]!], closed: false, area: 0,
+        minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity, depth: 0 };
+      cursor = points[0]!;
+    } else {
+      if (!contour || !cursor) return null;
+      sample([cursor, ...points]);
+      cursor = points[points.length - 1]!;
+    }
+    for (let pair = 0; pair < points.length; pair++) {
+      contour.points.push({ point: points[pair]!, refs: [{ segment: index, pair }] });
+    }
+  }
+  if (contour) contours.push(contour);
+  if (!contours.length || contours.some((c) => c.points.length < 2)) return null;
+
+  for (const c of contours) {
+    // A coincident closing anchor is the same point as the contour start:
+    // merge its references so both copies move identically (no seam tear).
+    if (c.closed && c.points.length > 2) {
+      const first = c.points[0]!, last = c.points[c.points.length - 1]!;
+      if (Math.hypot(last.point.x - first.point.x, last.point.y - first.point.y) < 0.001) {
+        first.refs.push(...last.refs);
+        c.points.pop();
+      }
+    }
+    let area = 0;
+    for (let i = 0, j = c.polygon.length - 1; i < c.polygon.length; j = i++) {
+      const a = c.polygon[i]!, b = c.polygon[j]!;
+      area += b.x * a.y - a.x * b.y;
+      c.minX = Math.min(c.minX, a.x); c.maxX = Math.max(c.maxX, a.x);
+      c.minY = Math.min(c.minY, a.y); c.maxY = Math.max(c.maxY, a.y);
+    }
+    c.area = area / 2;
+  }
+  for (const c of contours) {
+    if (!c.closed) continue;
+    const probe = c.polygon[0]!;
+    c.depth = contours.filter((other) =>
+      other !== c && other.closed && other.polygon.length > 2 &&
+      thicknessPointInPolygon(probe, other.polygon)).length;
+  }
+
+  const values = segments.map((segment) => [...segment.values]);
+  let changed = false;
+  for (const c of contours) {
+    const hole = c.depth % 2 === 1;
+    const minDimension = Math.min(c.maxX - c.minX, c.maxY - c.minY);
+    // Expanding an outer contour is unbounded (besides the global clamp);
+    // every movement that could collapse a counter or a thin separate
+    // contour (dot, kashida) is capped at 40% of its smaller dimension.
+    const contourAmount = amount > 0 && !hole
+      ? amount
+      : Math.sign(amount) * Math.min(Math.abs(amount), Math.max(0, minDimension * 0.4));
+    if (contourAmount === 0) continue;
+    const orientation = c.area < 0 ? -1 : 1;
+    const count = c.points.length;
+    for (let i = 0; i < count; i++) {
+      const { point, refs } = c.points[i]!;
+      const prev = c.points[c.closed ? (i - 1 + count) % count : Math.max(0, i - 1)]!.point;
+      const next = c.points[c.closed ? (i + 1) % count : Math.min(count - 1, i + 1)]!.point;
+      // Bisector of the unit edge directions: a plain prev→next chord would
+      // skew the normal toward the longer edge at unequal corners.
+      const inX = point.x - prev.x, inY = point.y - prev.y;
+      const outX = next.x - point.x, outY = next.y - point.y;
+      const inLength = Math.hypot(inX, inY), outLength = Math.hypot(outX, outY);
+      if (inLength < 1e-9 && outLength < 1e-9) continue;
+      const ux = inLength > 1e-9 ? inX / inLength : outX / outLength;
+      const uy = inLength > 1e-9 ? inY / inLength : outY / outLength;
+      const vx = outLength > 1e-9 ? outX / outLength : ux;
+      const vy = outLength > 1e-9 ? outY / outLength : uy;
+      let tx = ux + vx, ty = uy + vy;
+      if (Math.hypot(tx, ty) < 1e-6) { tx = ux; ty = uy; }
+      const tangentLength = Math.hypot(tx, ty);
+      if (!Number.isFinite(tangentLength) || tangentLength < 1e-9) continue;
+      // Outward normal of the contour; holes move the opposite way so the
+      // filled material thickens into the counter instead of away from it.
+      const side = orientation * (hole ? -1 : 1);
+      const nx = (ty / tangentLength) * side;
+      const ny = (-tx / tangentLength) * side;
+      // Capped miter keeps sharp corners pointed without long spikes.
+      let miter = 1;
+      if (inLength > 1e-9 && outLength > 1e-9) {
+        const dot = Math.max(-1, Math.min(1, ux * vx + uy * vy));
+        miter = Math.min(2, 1 / Math.max(0.5, Math.sqrt((1 + dot) / 2)));
+      }
+      let weight = 1;
+      if (regional) {
+        const distance = Math.hypot(point.x - center!.x, point.y - center!.y);
+        if (distance >= radius!) continue;
+        const t = 1 - distance / radius!;
+        weight = Math.pow(t * t * (3 - 2 * t), softness);
+      }
+      const move = contourAmount * weight * miter;
+      if (move === 0) continue;
+      const x = point.x + nx * move, y = point.y + ny * move;
+      if (!Number.isFinite(x) || !Number.isFinite(y) ||
+          Math.abs(x) > 100_000 || Math.abs(y) > 100_000) return null;
+      for (const ref of refs) {
+        values[ref.segment]![ref.pair * 2] = x;
+        values[ref.segment]![ref.pair * 2 + 1] = y;
+      }
+      changed = true;
+    }
+  }
+  if (!changed) return d;
+  const warped = segments.map((segment, index) =>
+    segment.cmd === "Z" ? "Z" : segment.cmd + values[index]!.map(serializeCoordinate).join(" "),
+  ).join(" ");
+  return warped.length <= 500_000 && parseOutline(warped) ? warped : null;
+}
+
+/**
+ * Map a screen-space drag to a thickness amount: dragging up/right thickens,
+ * down/left thins. Screen pixels keep the gesture consistent across zoom,
+ * glyph rotation and non-uniform scale.
+ */
+export function thicknessAmountFromDrag(
+  startClient: CoordinatePair,
+  currentClient: CoordinatePair,
+): number {
+  if (![startClient.x, startClient.y, currentClient.x, currentClient.y].every(Number.isFinite)) return 0;
+  const amount = ((currentClient.x - startClient.x) - (currentClient.y - startClient.y)) * 0.35;
+  return Math.max(-60, Math.min(80, amount));
+}
