@@ -13,6 +13,7 @@ import { remapRibbons } from "../calligraphy/ribbonJoin";
 import { DEFAULT_BRUSH, type BrushSettings } from "../core/tracing/vectorBrush";
 import { bakeRibbonAsOutline } from "../calligraphy/bakeUnion";
 import { booleanGlyphOperation, type PathBooleanOp } from "../calligraphy/pathBooleans";
+import { applyOverlapGap, bakeOverlapGap, removeOverlapGap } from "../calligraphy/overlapGap";
 import { defaultCalligraphyGuides, relayoutHarakat, remapMarksAfterRecomposition, snapGlyphToBaseline, type CalligraphyGuideSettings } from "../calligraphy/harakaAnchoring";
 import type { Unit } from "../core/coordinates/units";
 import { toPx } from "../core/coordinates/units";
@@ -247,6 +248,12 @@ export interface StudioState {
   bakeLetteringJoin: (id: string) => { ok: boolean; reason?: string };
   /** P07 boolean op on the multi-selected glyphs; sources stay recoverable. */
   applyPathBoolean: (op: PathBooleanOp) => { ok: boolean; reason?: string };
+  /** P08 live transparent gap between the two multi-selected glyphs
+   * (document order: first behind, second in front). One undo entry. */
+  applyOverlapGap: (width: number) => { ok: boolean; reason?: string };
+  removeOverlapGap: (backId: string, gapId: string) => void;
+  /** Convert one live gap to final outlines; original back glyph retained hidden. */
+  bakeOverlapGap: (backId: string, gapId: string) => { ok: boolean; reason?: string };
   setLetteringHidden: (id: string, hidden: boolean) => void;
   toggleBakedVersion: (id: string) => void;
   setCustomThuluthFont: (fontDataUrl: string) => void;
@@ -805,6 +812,49 @@ export const useStudio = create<StudioState>()((set, get) => {
         ],
       }));
       set({ selectedLetteringId: result.outlines[0]!.id, glyphMultiIds: [],
+        glyphLassoActive: false, lassoActive: false, tool: "select", workspaceSection: "edit" });
+      return { ok: true };
+    },
+    applyOverlapGap: (width) => {
+      get().commitLetteringPreview();
+      const items = get().doc.lettering ?? [];
+      const selected = new Set(get().glyphMultiIds);
+      const ids = items.filter((item) => selected.has(item.id)).map((item) => item.id);
+      if (ids.length !== 2)
+        return { ok: false, reason: "حدد حرفين متجهيين متداخلين فقط: الخلفي ثم الأمامي بترتيب الطبقات" };
+      const result = applyOverlapGap(items, ids[0]!, ids[1]!, width);
+      if (!result.ok) return { ok: false, reason: result.reason };
+      commit("Transparent overlap gap (live mask)", (doc) => ({
+        ...doc, lettering: result.items,
+      }));
+      return { ok: true };
+    },
+    removeOverlapGap: (backId, gapId) => commit("Remove transparent overlap gap",
+      (doc) => ({ ...doc, lettering: removeOverlapGap(doc.lettering ?? [], backId, gapId) })),
+    bakeOverlapGap: (backId, gapId) => {
+      get().commitLetteringPreview();
+      const items = get().doc.lettering ?? [];
+      const result = bakeOverlapGap(items, backId, gapId);
+      if (!result.ok) return { ok: false, reason: result.reason };
+      commit("Bake transparent overlap gap (source retained)", (doc) => ({
+        ...doc, lettering: [
+          ...(doc.lettering ?? []).map((item) => {
+            if (item.id === backId) return { ...item, hidden: true };
+            if (item.kind === "haraka" && item.attachedToGlyphId === backId) {
+              return {
+                ...item, attachedToGlyphId: result.outline.id, anchorMode: "manual" as const,
+                bakedOriginalAttachment: {
+                  glyphId: backId,
+                  anchorMode: item.anchorMode ?? "auto" as const,
+                },
+              };
+            }
+            return item;
+          }),
+          result.outline,
+        ],
+      }));
+      set({ selectedLetteringId: result.outline.id, glyphMultiIds: [],
         glyphLassoActive: false, lassoActive: false, tool: "select", workspaceSection: "edit" });
       return { ok: true };
     },

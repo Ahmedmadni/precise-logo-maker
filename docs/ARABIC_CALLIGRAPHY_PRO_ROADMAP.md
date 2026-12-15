@@ -129,7 +129,24 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   `src/calligraphy/__tests__/pathBooleans.test.ts` (closed/hole/compound/
   curve/self-intersecting/open-path cases); real-device verification
   remains outstanding (see P0).
-- Next: P08 — transparent overlap gaps.
+- P08 (transparent overlap gaps): implemented on
+  `feat/transparent-overlap-gaps`. Live gaps stored on the back glyph
+  (`overlapGaps`: front id + width px) render and export as an SVG mask
+  recomputed from the front glyph's current geometry expanded by the width
+  (stroke-expanded silhouette in the mask, never a white artwork stroke),
+  so the cut follows the front glyph and stays transparent on any
+  background in canvas, SVG and the SVG-rasterised PNG/PDF. Arabic
+  "فواصل شفافة" tab with checkerboard live preview, width slider,
+  apply/update/remove, one undo per apply; pairs without real ink overlap
+  are rejected. Baking converts a gap to final outlines (back minus
+  miter-offset-expanded front, reusing bakeUnion flattening; original back
+  retained hidden, front untouched). Known limits: live expansion is
+  stroke-round while baked corners are miter-clamped; width under
+  non-uniform scale/skew is averaged; gaps act on outline glyphs, and a
+  hidden/deleted front glyph disables its cut. Covered by
+  `src/calligraphy/__tests__/overlapGap.test.ts`; real-device verification
+  remains outstanding (see P0).
+- Next: P09 — multiple outlines.
 
 ## P2 — Authentic composition tools
 

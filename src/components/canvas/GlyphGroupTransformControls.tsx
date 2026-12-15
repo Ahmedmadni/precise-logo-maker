@@ -17,9 +17,12 @@ export function GlyphGroupTransformControls(){
   const applyArrangement=useStudio(s=>s.arrangeGlyphMulti);
   const applySpacing=useStudio(s=>s.spaceGlyphMulti);
   const applyBoolean=useStudio(s=>s.applyPathBoolean);
+  const applyGap=useStudio(s=>s.applyOverlapGap);
+  const removeGap=useStudio(s=>s.removeOverlapGap);
+  const bakeGap=useStudio(s=>s.bakeOverlapGap);
   const guideEdit=useStudio(s=>s.guideLayer.edit);
   const [open,setOpen]=useState(false);
-  const [tab,setTab]=useState<"transform"|"arrange"|"spacing"|"balance"|"tiers"|"boolean">("transform");
+  const [tab,setTab]=useState<"transform"|"arrange"|"spacing"|"balance"|"tiers"|"boolean"|"gap">("transform");
   const [axis,setAxis]=useState<GlyphArrangeAxis>("x");
   const [mode,setMode]=useState<GlyphArrangeMode>("distribute");
   const [gap,setGap]=useState("0");
@@ -28,9 +31,10 @@ export function GlyphGroupTransformControls(){
   const [notice,setNotice]=useState("");
   const [suggestions,setSuggestions]=useState<{source:LetteringItem[];key:string;result:SpacingSuggestionsResult}|null>(null);
   const [budget,setBudget]=useState(5);
+  const [gapWidth,setGapWidth]=useState(6);
   const [ink,setInk]=useState<{source:LetteringItem[];key:string;before:InkAnalysis;after:InkAnalysis|null}|null>(null);
   const items=source??[];
-  const groupTab=open&&(tab==="transform"||tab==="arrange"||tab==="spacing");
+  const groupTab=open&&(tab==="transform"||tab==="arrange"||tab==="spacing"||tab==="gap");
   const allowed=useMemo(()=>groupMoveIds(items,ids),[source,ids]);
   const pivot=useMemo(()=>groupTab?glyphGroupPivot(items,ids):null,[source,ids,groupTab]);
   const arrangement=useMemo(()=>open&&tab==="arrange"?arrangeGlyphSelection(items,ids,axis,mode):null,[source,ids,open,tab,axis,mode]);
@@ -50,15 +54,36 @@ export function GlyphGroupTransformControls(){
   const minX=boxes.length?Math.min(...boxes.map(b=>b.x)):0,minY=boxes.length?Math.min(...boxes.map(b=>b.y)):0,maxX=boxes.length?Math.max(...boxes.map(b=>b.x+b.width)):1,maxY=boxes.length?Math.max(...boxes.map(b=>b.y+b.height)):1;
   const pad=Math.max(10,(maxX-minX)*.15,(maxY-minY)*.15,...visible.filter(i=>i.kind==="haraka").map(i=>i.size));
   const viewBox=[minX-pad,minY-pad,maxX-minX+2*pad,maxY-minY+2*pad].join(" ");
+  const gapPair=useMemo(()=>{const ordered=items.filter(i=>selected.has(i.id));return ordered.length===2?{back:ordered[0]!,front:ordered[1]!}:null;},[items,selected]);
+  const gapPreview=useMemo(()=>gapPair?items.map(i=>i.id===gapPair.back.id?{...i,overlapGaps:[...(i.overlapGaps??[]).filter(g=>g.frontId!==gapPair.front.id),{id:"gap-preview",frontId:gapPair.front.id,width:gapWidth}]}:i):null,[items,gapPair,gapWidth]);
+  const existingGaps=gapPair?(gapPair.back.overlapGaps??[]).filter(g=>g.frontId===gapPair.front.id):[];
   if(!source||!ids.length)return null;
   return <div className="mt-1 border-t border-border pt-1">
     <button type="button" className="min-h-9 w-full rounded border border-border text-xs" aria-expanded={open} onClick={()=>{setOpen(!open);setNotice("");}}>تنسيق الحروف ({ids.length})</button>
     {open&&<div className="w-full max-w-[320px] space-y-2 pt-2">
-      <div className="grid grid-cols-3 gap-1">{([{id:"transform",label:"التحويل"},{id:"arrange",label:"المحاذاة"},{id:"spacing",label:"التداخل"},{id:"balance",label:"التوازن"},{id:"tiers",label:"التكوين والقوالب"},{id:"boolean",label:"العمليات المنطقية"}] as const).map(v=><button type="button" key={v.id} aria-pressed={tab===v.id} className={`min-h-10 rounded border text-xs ${tab===v.id?"border-primary bg-primary/10":"border-border"}`} onClick={()=>{setTab(v.id);setNotice("");}}>{v.label}</button>)}</div>
+      <div className="grid grid-cols-3 gap-1">{([{id:"transform",label:"التحويل"},{id:"arrange",label:"المحاذاة"},{id:"spacing",label:"التداخل"},{id:"balance",label:"التوازن"},{id:"tiers",label:"التكوين والقوالب"},{id:"boolean",label:"العمليات المنطقية"},{id:"gap",label:"فواصل شفافة"}] as const).map(v=><button type="button" key={v.id} aria-pressed={tab===v.id} className={`min-h-10 rounded border text-xs ${tab===v.id?"border-primary bg-primary/10":"border-border"}`} onClick={()=>{setTab(v.id);setNotice("");}}>{v.label}</button>)}</div>
       {tab==="balance"?<GlyphBalanceControls/>:tab==="tiers"?<GlyphTierControls/>:tab==="boolean"?<>
         <p className="text-[11px] text-muted-foreground">نتائج متجهة حقيقية قابلة للتحرير والتصدير. ترتيب الطبقات يحدد الأمام والخلف: الطرح يبقي الحرف الأول، والتشذيب يبقي الأخير (الأمامي) كاملًا. الحروف الأصلية تبقى محفوظة مخفية ويمكن استعادتها بالتراجع.</p>
         <div className="grid grid-cols-3 gap-1">{(Object.keys(PATH_BOOLEAN_LABELS) as PathBooleanOp[]).map(op=><button type="button" key={op} disabled={ids.length<2||guideEdit} className="min-h-10 rounded border border-border text-xs disabled:opacity-40" onClick={()=>{const r=applyBoolean(op);if(r.ok)setOpen(false);else setNotice(r.reason??"تعذر تنفيذ العملية.");}}>{PATH_BOOLEAN_LABELS[op]}</button>)}</div>
         {ids.length<2&&<p className="text-xs text-muted-foreground">حدد حرفين متجهيين على الأقل بالتحديد الحر.</p>}
+      </>:tab==="gap"?<>
+        <p className="text-[11px] text-muted-foreground">فاصل شفاف حقيقي عند تداخل حرفين: يُقصّ الحرف الخلفي حول الأمامي بقناع حي يُعاد حسابه عند تحرك الحروف، فيظهر على الخلفيات الشفافة والملونة ويُصدَّر في SVG وPNG وPDF دون أي خط أبيض. ترتيب الطبقات يحدد الأمام والخلف، وهندسة الحرفين لا تتغير.</p>
+        {gapPair&&gapPreview?<>
+          <p className="text-xs">الخلفي: {gapPair.back.sourceText??"حرف"} ← الأمامي: {gapPair.front.sourceText??"حرف"}</p>
+          <label className="block text-xs">عرض الفاصل <span dir="ltr">{gapWidth} px</span><input type="range" min={0} max={40} step={0.5} value={gapWidth} onChange={e=>{setGapWidth(Number(e.target.value));setNotice("");}} className="w-full"/></label>
+          {boxes.length>0&&<svg viewBox={viewBox} className="h-28 w-full rounded border border-border bg-[repeating-conic-gradient(#8883_0_25%,transparent_0_50%)] bg-[length:16px_16px]" aria-label="معاينة الفاصل الشفاف">
+            {gapPreview.filter(i=>selected.has(i.id)&&!i.hidden).map(i=><LetteringGlyph key={i.id} item={i} selected={false} allItems={gapPreview}/>)}
+          </svg>}
+          <button type="button" disabled={guideEdit} className="min-h-10 w-full rounded bg-primary text-xs text-primary-foreground disabled:opacity-40" onClick={()=>{const r=applyGap(gapWidth);setNotice(r.ok?"تم تطبيق الفاصل الشفاف الحي؛ حرّك الحرف الأمامي وسيتبعه الفاصل.":r.reason??"تعذر تطبيق الفاصل.");}}>{existingGaps.length?"تحديث عرض الفاصل":"تطبيق الفاصل الشفاف"}</button>
+          {existingGaps.map(g=><div key={g.id} className="space-y-1 rounded border border-border p-2">
+            <p className="text-xs">فاصل حي بعرض <span dir="ltr">{g.width} px</span></p>
+            <div className="grid grid-cols-2 gap-1">
+              <button type="button" disabled={guideEdit} className="min-h-10 rounded border border-border text-xs disabled:opacity-40" onClick={()=>{const r=bakeGap(gapPair.back.id,g.id);if(!r.ok)setNotice(r.reason??"تعذر التحويل.");}}>تحويل لمسارات نهائية</button>
+              <button type="button" disabled={guideEdit} className="min-h-10 rounded border border-border text-xs disabled:opacity-40" onClick={()=>{removeGap(gapPair.back.id,g.id);setNotice("تم إلغاء الفاصل؛ عاد الحرف الخلفي كاملًا.");}}>إلغاء الفاصل</button>
+            </div>
+            <p className="text-[10px] text-muted-foreground">التحويل يقصّ الحرف الخلفي فعليًا ويحتفظ بالأصل مخفيًا قابلًا للاستعادة، والحرف الأمامي لا يتغير.</p>
+          </div>)}
+        </>:<p className="text-xs text-muted-foreground">حدد حرفين متجهيين متداخلين فقط بالتحديد الحر؛ الأول بترتيب الطبقات هو الخلفي والثاني هو الأمامي.</p>}
       </>:tab==="spacing"?<>
         <div className="grid grid-cols-2 gap-1">{([{id:"x",label:"أفقي"},{id:"y",label:"رأسي"}] as const).map(v=><button type="button" key={v.id} aria-pressed={axis===v.id} className={`min-h-10 rounded border text-xs ${axis===v.id?"border-primary bg-primary/10":"border-border"}`} onClick={()=>setAxis(v.id)}>{v.label}</button>)}</div>
         <label className="block text-xs">الفاصل بين الحدود (px)<input type="number" value={gap} step={1} min={-10000} max={10000} onChange={e=>{setGap(e.target.value);setNotice("");}} className="min-h-10 w-full rounded border border-border bg-background px-2" dir="ltr"/></label>

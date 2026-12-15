@@ -1,6 +1,6 @@
 import { memo } from "react";
 import type { LetteringItem } from "../../calligraphy/model";
-import { HARAKAT, ORNAMENTS, fontFamily, letteringTransform, safePath } from "../../calligraphy/model";
+import { HARAKAT, ORNAMENTS, fontFamily, letteringTransform, overlapGapMaskId, overlapGapStrokeWidth, safePath, validOverlapGaps } from "../../calligraphy/model";
 import { buildRibbonPath } from "../../calligraphy/ribbonJoin";
 
 interface LetteringGlyphProps {
@@ -32,10 +32,16 @@ function findOutline(items:LetteringItem[]|undefined,id:string):LetteringItem|un
 export function sameLetteringGlyphProps(prev: LetteringGlyphProps, next: LetteringGlyphProps): boolean {
   if (prev.item !== next.item || prev.selected !== next.selected ||
       prev.offset !== next.offset || prev.overridePath !== next.overridePath) return false;
+  if (prev.allItems === next.allItems) return true;
   const ribbon = next.item.kind === "bridge" ? next.item.ribbon : undefined;
-  if (!ribbon || prev.allItems === next.allItems) return true;
-  return findOutline(prev.allItems, ribbon.sourceGlyphId) === findOutline(next.allItems, ribbon.sourceGlyphId) &&
-    findOutline(prev.allItems, ribbon.targetGlyphId) === findOutline(next.allItems, ribbon.targetGlyphId);
+  if (ribbon && (findOutline(prev.allItems, ribbon.sourceGlyphId) !== findOutline(next.allItems, ribbon.sourceGlyphId) ||
+    findOutline(prev.allItems, ribbon.targetGlyphId) !== findOutline(next.allItems, ribbon.targetGlyphId))) return false;
+  // Live overlap-gap masks are recomputed from the front glyphs, so a front
+  // glyph moving must re-render the back glyph even though it did not change.
+  for (const gap of next.item.overlapGaps ?? []) {
+    if (findOutline(prev.allItems, gap.frontId) !== findOutline(next.allItems, gap.frontId)) return false;
+  }
+  return true;
 }
 
 export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, offset, overridePath, allItems }: LetteringGlyphProps) {
@@ -60,8 +66,23 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
       </g>
     );
   }
+  const gaps = outline && allItems ? validOverlapGaps(item, allItems) : [];
+  const maskId = gaps.length ? overlapGapMaskId(item) : undefined;
   return (
-    <g data-lettering-id={item.id} transform={transform}>
+    <>
+    {maskId && <defs><mask id={maskId} maskUnits="userSpaceOnUse" x={-100000} y={-100000} width={200000} height={200000}>
+      <rect x={-100000} y={-100000} width={200000} height={200000} fill="#fff" />
+      {gaps.map(({ gap, front }) => {
+        const frontUnit = Number.isFinite(front.unitsPerEm) && (front.unitsPerEm ?? 0) > 0 ? front.unitsPerEm! : 1000;
+        const frontScale = (Number.isFinite(front.size) ? Math.max(1, Math.min(1000, front.size)) : 48) / frontUnit;
+        return <g key={gap.id} transform={letteringTransform(front)}>
+          <path d={safePath(front.pathData)} transform={`scale(${frontScale} ${-frontScale})`}
+            fill="#000" fillRule={front.fillRule ?? "nonzero"} stroke="#000"
+            strokeWidth={overlapGapStrokeWidth(front, gap.width)} strokeLinejoin="round" />
+        </g>;
+      })}
+    </mask></defs>}
+    <g data-lettering-id={item.id} transform={transform} mask={maskId ? `url(#${maskId})` : undefined}>
       {outline ? (
         <>
         <path d={outline} transform={`scale(${scale} ${-scale})`}
@@ -88,5 +109,6 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
         </text>
       ) : null}
     </g>
+    </>
   );
 }, sameLetteringGlyphProps);
