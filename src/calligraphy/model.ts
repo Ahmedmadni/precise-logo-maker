@@ -43,6 +43,10 @@ export interface LetteringItem {
   kind: "text" | "haraka" | "outline" | "ornament" | "bridge";
   /** Only false hides an item. Retained in .logo for non-destructive baking. */
   hidden?: boolean;
+  /** P13: user layer name; older projects omit it and fall back to source labels. */
+  name?: string | undefined;
+  /** P13: locked layers cannot be edited/moved/deleted until unlocked. */
+  locked?: boolean | undefined;
   /** Baked clipping geometry uses parity-aware compound contours. */
   fillRule?: "evenodd" | "nonzero";
   /** Original source IDs preserved for reversible outline baking. */

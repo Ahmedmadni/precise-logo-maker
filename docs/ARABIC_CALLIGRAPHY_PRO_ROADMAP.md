@@ -232,7 +232,35 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   object dragging keeps the existing snap system), a paint-by-cell letter
   builder, and real-device touch/stylus verification. Covered by
   `src/calligraphy/__tests__/kufic.test.ts`.
-- Next: P13 — design tools, layers and alignment gap review.
+- P13 (design tools, layers and alignment — gap review): implemented on
+  `feat/design-tools-layers-alignment`. Audit of stage 4 found already
+  sound and kept: zoom/pan/pinch, zoom-to-fit, grids and construction
+  guides with snap types/priority/indicator (grid/intersection/endpoint/
+  centre/midpoint/quadrant/nearest, incl. join anchors), single/multi/
+  rectangle/lasso selection, move/rotate/scale/skew/mirror handles,
+  object align/distribute and glyph arrange/space, layer search with
+  Arabic-normalised matching, category filters, word-group hierarchy,
+  glyph hide, numeric geometry/coordinate fields, solid fill/stroke with
+  independent opacity, swatches, touch hit targets and gestures.
+  Gaps implemented: lettering layers gained persisted `name`/`locked`
+  (validated on load; older projects omit them), the layers panel now
+  renames, locks/unlocks, duplicates and reorders (touch buttons)
+  glyphs, standalone marks, whole word groups (hide/lock/duplicate with
+  remapped attachments and live-gap fronts) and shapes (hide/lock/
+  duplicate/reorder/rename, previously missing in the panel); locked
+  lettering cannot be canvas-selected, edited, moved or deleted until
+  unlocked, and copies are unlocked. Zoom-to-selection joins zoom-to-fit
+  in the canvas controls (objects + glyphs, editor-only view change).
+  Paint gained copy/paste appearance between objects (locked targets
+  skipped, one undo entry) and per-project favourite colours (persisted,
+  validated, capped at 32, applied to stroke or fill). Covered by
+  `src/editor/layerOps.test.ts`. Explicitly deferred, not claimed:
+  rulers, smart alignment guides beyond the existing snap indicator,
+  multiple artboards, drag-to-reorder layers (buttons instead),
+  gradient fills, a canvas eyedropper tool (copy appearance covers the
+  object-to-object case), grouping arbitrary objects, and real-device
+  touch verification (P0).
+- Next: P14 — Arabic text shaping and fonts gap review.
 
 ## P2 — Authentic composition tools
 

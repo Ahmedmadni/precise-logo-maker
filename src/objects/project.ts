@@ -54,6 +54,8 @@ export const parseProject = (raw: string): DocumentState | null => {
             (anchors.entry !== undefined && !validPoint(anchors.entry)) ||
             (anchors.exit !== undefined && !validPoint(anchors.exit))) return null;
       }
+      if (item.name !== undefined && (typeof item.name !== "string" || item.name.length > 80)) return null;
+      if (item.locked !== undefined && typeof item.locked !== "boolean") return null;
       if (item.overlapGaps !== undefined) {
         // P08 live transparent gaps; older projects simply omit the field.
         if (!Array.isArray(item.overlapGaps) || item.overlapGaps.length > 64 ||
@@ -78,6 +80,9 @@ export const parseProject = (raw: string): DocumentState | null => {
             !isValidRibbon(link)) return null;
       }
     }
+    if (doc.favoriteColors !== undefined &&
+        (!Array.isArray(doc.favoriteColors) || doc.favoriteColors.length > 32 ||
+         doc.favoriteColors.some(c => typeof c !== "string" || !/^#[0-9a-fA-F]{6}$/.test(c)))) return null;
     // Keep imported grid geometry finite and bounded before local recovery.
     // Use the same lattice budget as the square-grid renderer protection.
     const positive = (n: number): boolean => Number.isFinite(n) && n > 0;

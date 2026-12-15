@@ -1,6 +1,7 @@
-import { Maximize2, Minus, Plus } from "lucide-react";
+import { Focus, Maximize2, Minus, Plus } from "lucide-react";
 import { fitBounds, zoomAt } from "../../core/coordinates/view";
 import { artboardWorldBounds, useStudio } from "../../store/studioStore";
+import { selectionWorldBounds } from "../../editor/layerOps";
 
 /** Compact mobile controls for precise stylus work without obscuring the glyph. */
 export function CanvasZoomControls() {
@@ -16,6 +17,12 @@ export function CanvasZoomControls() {
     setView(zoomAt(view,
       { x: viewport.width / 2, y: viewport.height / 2 },
       view.zoom * factor));
+  };
+  const fitSelection = () => {
+    const state = useStudio.getState();
+    const letteringIds = [...state.glyphMultiIds, ...(state.selectedLetteringId ? [state.selectedLetteringId] : [])];
+    const bounds = selectionWorldBounds(state.doc.objects, state.doc.lettering ?? [], state.selection, letteringIds);
+    if (bounds) setView(fitBounds(bounds, viewport.width, viewport.height, 64, view.rotation));
   };
   const fit = () => {
     setView(fitBounds(artboardWorldBounds(artboard),
@@ -40,6 +47,10 @@ export function CanvasZoomControls() {
         className="flex h-11 w-11 items-center justify-center rounded-lg text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">
         <Plus className="h-5 w-5" />
       </button>
+      {selected && <button type="button" onClick={fitSelection} aria-label="تكبير التحديد لملء الشاشة" title="تكبير التحديد"
+        className="flex h-11 w-11 items-center justify-center rounded-lg border-s border-border text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">
+        <Focus className="h-4 w-4" />
+      </button>}
       <button type="button" onClick={fit} aria-label="إظهار اللوحة كاملة" title="ملاءمة اللوحة"
         className="flex h-11 w-11 items-center justify-center rounded-lg border-s border-border text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary">
         <Maximize2 className="h-4 w-4" />

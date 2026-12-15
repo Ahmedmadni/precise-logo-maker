@@ -56,6 +56,7 @@ import {suggestDecorationPositions,arrangeDecorations,type DecorationBatchScope}
 import { nudgePathNodes } from "../editor/path-nodes";
 import {translateGlyphSelection,transformGlyphSelection,arrangeGlyphSelection,spaceGlyphSelection,type GlyphGroupTransform,type GlyphArrangeAxis,type GlyphArrangeMode} from "../calligraphy/groupSelection";
 import { eligibleJoinObject,joinOpenPaths,type PathEnd,type JoinMode } from "../editor/joinPaths";
+import { cleanLayerName, copyAppearance, duplicateLetteringGroupItems, letteringPatchAllowed, toggleFavoriteColor } from "../editor/layerOps";
 
 export type ToolId =
   "select" | "line" | "circle" | "arc" | "pen" | "brush" | "cell" | "polygon" | "measure" | "pan" | "lettering";
@@ -87,6 +88,8 @@ export interface DocumentState {
   customThuluthFont?: string;
   /** Optional raster picture pinned under the grids for tracing. Never exported. */
   reference?: ReferenceImage | null;
+  /** P13 favourite colours; older projects omit it. */
+  favoriteColors?: string[];
 }
 
 /** Settings of the cell-painting tool. */
@@ -267,6 +270,18 @@ export interface StudioState {
   /** P09: convert a glyph's outline bands to separate editable outlines. */
   bakeGlyphOutlines: (id: string) => { ok: boolean; reason?: string };
   setLetteringHidden: (id: string, hidden: boolean) => void;
+  renameLettering: (id: string, name: string) => void;
+  setLetteringLocked: (id: string, locked: boolean) => void;
+  setLetteringGroupHidden: (groupId: string, hidden: boolean) => void;
+  setLetteringGroupLocked: (groupId: string, locked: boolean) => void;
+  duplicateLetteringGroup: (groupId: string) => void;
+  setObjectVisible: (id: string, visible: boolean) => void;
+  setObjectLocked: (id: string, locked: boolean) => void;
+  duplicateObject: (id: string) => void;
+  appearanceClipboard: Style | null;
+  copySelectionAppearance: () => boolean;
+  pasteAppearanceToSelection: () => boolean;
+  toggleFavoriteColor: (color: string) => void;
   toggleBakedVersion: (id: string) => void;
   setCustomThuluthFont: (fontDataUrl: string) => void;
   setCalligraphyGuides: (patch: Partial<CalligraphyGuideSettings>) => void;
@@ -437,6 +452,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     tool: "select",
     selection: [],
     selectedLetteringId: null,
+    appearanceClipboard: null,
     glyphLassoActive:false,
     glyphMultiIds:[],
     setGlyphLassoActive:(active)=>{
@@ -556,7 +572,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (!preview) return;
       set({ letteringPreview: null });
       const item = get().doc.lettering?.find((entry) => entry.id === preview.id);
-      if (!item) return;
+      if (!item || !letteringPatchAllowed(item, preview.patch)) return;
       const changed = Object.entries(preview.patch).some(([key, val]) => item[key as keyof LetteringItem] !== val);
       if (!changed) return;
       commit("Adjust Arabic glyph", (doc) => ({
@@ -714,7 +730,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       if (!groupId || (dx === 0 && dy === 0)) return;
       commit("Move calligraphy word", (doc) => {
         const moved = (doc.lettering ?? []).map((item) =>
-          item.groupId === groupId ? { ...item, x: item.x + dx, y: item.y + dy } : item);
+          item.groupId === groupId && !item.locked ? { ...item, x: item.x + dx, y: item.y + dy } : item);
         const anchors = moved.filter((item) => item.kind === "outline" && item.groupId === groupId);
         const baseline = doc.calligraphyGuides?.baselineY ?? 0;
         const anchor = anchors.length ? anchors.reduce((best, item) =>
@@ -732,7 +748,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     duplicateLettering: (id) => {
       const item = (get().doc.lettering ?? []).find((x) => x.id === id);
       if (!item) return;
-      const copy = { ...item, id: `copy-${crypto.randomUUID()}`, groupId: undefined, x: item.x + 24, y: item.y + 24, ...(item.kind === "haraka" ? { anchorMode: "manual" as const } : {}) };
+      const copy = { ...item, id: `copy-${crypto.randomUUID()}`, groupId: undefined, locked: undefined, x: item.x + 24, y: item.y + 24, ...(item.kind === "haraka" ? { anchorMode: "manual" as const } : {}) };
       commit("Duplicate calligraphy element", (doc) => ({ ...doc, lettering: [...(doc.lettering ?? []), copy] }));
       set({ selectedLetteringId: copy.id });
     },
@@ -746,12 +762,15 @@ export const useStudio = create<StudioState>()((set, get) => {
         return { ...doc, lettering };
       });
     },
-    updateLettering: (id, patch) =>
+    updateLettering: (id, patch) => {
+      const target = (get().doc.lettering ?? []).find((item) => item.id === id);
+      if (!target || !letteringPatchAllowed(target, patch)) return;
       commit("Edit Arabic lettering", (doc) => ({
         ...doc,
         lettering: relayoutHarakat(doc.lettering ?? [], (doc.lettering ?? []).map((item) => item.id === id ? { ...item, ...patch, id: item.id, kind: item.kind,
           ...(item.kind === "haraka" && (patch.x !== undefined || patch.y !== undefined) && patch.anchorMode === undefined ? { anchorMode: "manual" as const } : {}) } : item)),
-      })),
+      }));
+    },
     updateLetteringMany: (entries, label, preserveMarkPositions) => {
       const patches = new Map(entries.map(({ id, patch }) => [id, patch]));
       if (!patches.size || !(get().doc.lettering ?? []).some(item => patches.has(item.id))) return;
@@ -759,7 +778,7 @@ export const useStudio = create<StudioState>()((set, get) => {
         const previous = doc.lettering ?? [];
         return { ...doc, lettering: relayoutHarakat(previous, previous.map(item => {
           const patch = patches.get(item.id);
-          if (!patch) return item;
+          if (!patch || !letteringPatchAllowed(item, patch)) return item;
           return { ...item, ...patch, id: item.id, kind: item.kind,
             ...(item.kind === "haraka" && (patch.x !== undefined || patch.y !== undefined) && patch.anchorMode === undefined ? { anchorMode: "manual" as const } : {}) };
         }), preserveMarkPositions ? new Set(entries.filter(({patch}) => patch.anchorMode !== undefined && patch.x !== undefined && patch.y !== undefined).map(({id}) => id)) : undefined) };
@@ -767,6 +786,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
     moveLettering: (id, dx, dy) => {
       if (dx === 0 && dy === 0) return;
+      if ((get().doc.lettering ?? []).find((item) => item.id === id)?.locked) return;
       commit("Move Arabic lettering", (doc) => ({
         ...doc,
         lettering: relayoutHarakat(doc.lettering ?? [], (doc.lettering ?? []).map((item) => item.id === id
@@ -776,6 +796,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       }));
     },
     deleteLettering: (id) => {
+      if ((get().doc.lettering ?? []).find((item) => item.id === id)?.locked) return;
       commit("Delete Arabic lettering", (doc) => ({
         ...doc,
         lettering: relayoutHarakat(doc.lettering ?? [], (doc.lettering ?? []).filter((item) =>
@@ -894,6 +915,57 @@ export const useStudio = create<StudioState>()((set, get) => {
     setLetteringHidden: (id, hidden) => commit(hidden ? "Hide lettering layer" : "Show lettering layer",
       (doc) => ({ ...doc, lettering: (doc.lettering ?? []).map((item) =>
         item.id === id ? { ...item, hidden } : item) })),
+    renameLettering: (id, name) => {
+      const cleaned = cleanLayerName(name);
+      commit("Rename lettering layer", (doc) => ({ ...doc, lettering: (doc.lettering ?? []).map((item) =>
+        item.id === id ? { ...item, name: cleaned || undefined } : item) }));
+    },
+    setLetteringLocked: (id, locked) => commit(locked ? "Lock lettering layer" : "Unlock lettering layer",
+      (doc) => ({ ...doc, lettering: (doc.lettering ?? []).map((item) =>
+        item.id === id ? { ...item, locked: locked || undefined } : item) })),
+    setLetteringGroupHidden: (groupId, hidden) => commit(hidden ? "Hide word layer" : "Show word layer",
+      (doc) => ({ ...doc, lettering: (doc.lettering ?? []).map((item) =>
+        item.groupId === groupId ? { ...item, hidden } : item) })),
+    setLetteringGroupLocked: (groupId, locked) => commit(locked ? "Lock word layer" : "Unlock word layer",
+      (doc) => ({ ...doc, lettering: (doc.lettering ?? []).map((item) =>
+        item.groupId === groupId ? { ...item, locked: locked || undefined } : item) })),
+    duplicateLetteringGroup: (groupId) => {
+      const copies = duplicateLetteringGroupItems(get().doc.lettering ?? [], groupId, () => `copy-${crypto.randomUUID()}`);
+      if (!copies.length) return;
+      commit("Duplicate word layer", (doc) => ({ ...doc, lettering: [...(doc.lettering ?? []), ...copies] }));
+      set({ selectedLetteringId: copies[0]!.id });
+    },
+    setObjectVisible: (id, visible) => commit(visible ? "Show object layer" : "Hide object layer",
+      (doc) => ({ ...doc, objects: doc.objects.map((o) => o.id === id ? { ...o, visible } : o) })),
+    setObjectLocked: (id, locked) => commit(locked ? "Lock object layer" : "Unlock object layer",
+      (doc) => ({ ...doc, objects: doc.objects.map((o) => o.id === id ? { ...o, locked } : o) })),
+    duplicateObject: (id) => {
+      const source = get().doc.objects.find((o) => o.id === id);
+      if (!source) return;
+      const copyId = nextObjectId();
+      commit("Duplicate object layer", (doc) => ({ ...doc, objects: [...doc.objects, {
+        ...source, id: copyId, name: `${source.name} نسخة`, locked: false, visible: true,
+        geometry: translateGeometry(source.geometry, 24, 24), cellKey: undefined,
+      }] }));
+      set({ selection: [copyId] });
+    },
+    copySelectionAppearance: () => {
+      const first = get().doc.objects.find((o) => get().selection.includes(o.id));
+      if (!first) return false;
+      set({ appearanceClipboard: copyAppearance(first.style) });
+      return true;
+    },
+    pasteAppearanceToSelection: () => {
+      const style = get().appearanceClipboard;
+      const ids = get().selection;
+      if (!style || !ids.length) return false;
+      if (!get().doc.objects.some((o) => ids.includes(o.id) && !o.locked)) return false;
+      commit("Paste appearance", (doc) => ({ ...doc, objects: doc.objects.map((o) =>
+        ids.includes(o.id) && !o.locked ? { ...o, style: copyAppearance(style) } : o) }));
+      return true;
+    },
+    toggleFavoriteColor: (color) => commit("Toggle favourite colour",
+      (doc) => ({ ...doc, favoriteColors: toggleFavoriteColor(doc.favoriteColors, color) })),
     toggleBakedVersion: (id) => {
       const baked = (get().doc.lettering ?? []).find((item) => item.id === id);
       if (!baked?.bakedSourceIds?.length) return;
