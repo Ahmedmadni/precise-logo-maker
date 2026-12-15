@@ -171,6 +171,16 @@ export const parseProject = (raw: string): DocumentState | null => {
           !Number.isFinite(d.density) || d.density < 0 || d.density > 100 ||
           typeof d.showGuides !== "boolean") return null;
     }
+    // P12 Kufic/logo workspace settings; older projects omit the field.
+    if (doc.kufic !== undefined) {
+      const k = doc.kufic;
+      if (!k || typeof k !== "object" || Array.isArray(k) ||
+          (k.mode !== "square" && k.mode !== "geometric") ||
+          !Number.isFinite(k.cellPx) || k.cellPx < 6 || k.cellPx > 96 ||
+          !Number.isFinite(k.unitCells) || k.unitCells < 0.5 || k.unitCells > 4 ||
+          !Number.isFinite(k.gapCells) || k.gapCells < 0.5 || k.gapCells > 6 ||
+          typeof k.showGrid !== "boolean" || typeof k.snap !== "boolean") return null;
+    }
     if (doc.glyphLibrary !== undefined &&
       (!Array.isArray(doc.glyphLibrary) || !combineGlyphLibrary([], doc.glyphLibrary))) {
       return null;

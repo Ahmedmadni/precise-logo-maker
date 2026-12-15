@@ -60,7 +60,9 @@ import { CalligraphyGuides } from "./CalligraphyGuides";
 import { ThuluthGuides } from "./ThuluthGuides";
 import { sanitizeThuluthSettings } from "../../calligraphy/thuluth";
 import { DiwaniGuides } from "./DiwaniGuides";
+import { KuficGuides } from "./KuficGuides";
 import { sanitizeDiwaniSettings } from "../../calligraphy/diwani";
+import { sanitizeKuficSettings } from "../../calligraphy/kufic";
 import { defaultCalligraphyGuides } from "../../calligraphy/harakaAnchoring";
 import { GlyphTransformHandles, glyphTransformHandles, nearestGlyphHandle } from "./GlyphTransformHandles";
 import { touchPair, pinchView, shouldIgnorePalmContact, shouldPrioritizeStylus, type PinchSnapshot } from "./touchGestures";
@@ -1759,6 +1761,7 @@ export function StudioCanvas() {
           <CalligraphyGuides settings={doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)} width={doc.artboard.width} />
           <ThuluthGuides settings={sanitizeThuluthSettings(doc.thuluth)} baselineY={(doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)).baselineY} width={doc.artboard.width} height={doc.artboard.height} />
           <DiwaniGuides settings={sanitizeDiwaniSettings(doc.diwani)} width={doc.artboard.width} height={doc.artboard.height} />
+          <KuficGuides settings={sanitizeKuficSettings(doc.kufic)} width={doc.artboard.width} height={doc.artboard.height} />
           {/* Shapes */}
           <g>
             {doc.objects.map((o) =>
