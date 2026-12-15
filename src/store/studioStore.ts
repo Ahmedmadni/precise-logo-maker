@@ -18,6 +18,7 @@ import { bakeGlyphOutlines } from "../calligraphy/multipleOutlines";
 import { defaultCalligraphyGuides, relayoutHarakat, remapMarksAfterRecomposition, snapGlyphToBaseline, type CalligraphyGuideSettings } from "../calligraphy/harakaAnchoring";
 import { sanitizeThuluthSettings, type ThuluthSettings } from "../calligraphy/thuluth";
 import { sanitizeDiwaniSettings, type DiwaniSettings } from "../calligraphy/diwani";
+import { sanitizeKuficSettings, type KuficSettings } from "../calligraphy/kufic";
 import type { Unit } from "../core/coordinates/units";
 import { toPx } from "../core/coordinates/units";
 import type { ViewTransform } from "../core/coordinates/view";
@@ -80,6 +81,8 @@ export interface DocumentState {
   thuluth?: ThuluthSettings;
   /** P11 Diwani/Jali workspace settings; older projects omit it. */
   diwani?: DiwaniSettings;
+  /** P12 Kufic/logo workspace settings; older projects omit it. */
+  kufic?: KuficSettings;
   /** Optional licensed user-supplied font, persisted with the .logo project. */
   customThuluthFont?: string;
   /** Optional raster picture pinned under the grids for tracing. Never exported. */
@@ -230,8 +233,8 @@ export interface StudioState {
   /** Editor-only join-gap guide. Never saved to .logo or exported. */
   joinGuide: JoinGuideSelection | null;
   setJoinGuide: (guide: JoinGuideSelection | null) => void;
-  workspaceSection: "text" | "thuluth" | "diwani" | "ornaments" | "edit" | "layers" | "draw" | "advanced";
-  setWorkspaceSection: (section: "text" | "thuluth" | "diwani" | "ornaments" | "edit" | "layers" | "draw" | "advanced") => void;
+  workspaceSection: "text" | "thuluth" | "diwani" | "kufic" | "ornaments" | "edit" | "layers" | "draw" | "advanced";
+  setWorkspaceSection: (section: "text" | "thuluth" | "diwani" | "kufic" | "ornaments" | "edit" | "layers" | "draw" | "advanced") => void;
   letteringMode: "words" | "marks" | "layers";
   setLetteringMode: (mode: "words" | "marks" | "layers") => void;
   selectLettering: (id: string | null) => void;
@@ -269,6 +272,7 @@ export interface StudioState {
   setCalligraphyGuides: (patch: Partial<CalligraphyGuideSettings>) => void;
   setThuluthSettings: (patch: Partial<ThuluthSettings>) => void;
   setDiwaniSettings: (patch: Partial<DiwaniSettings>) => void;
+  setKuficSettings: (patch: Partial<KuficSettings>) => void;
   setLetteringBaselineOffset: (id: string, offset: number) => void;
   snap: SnapSettings;
   precision: PrecisionSettings;
@@ -602,7 +606,7 @@ export const useStudio = create<StudioState>()((set, get) => {
         selectedContourIndex: null, letteringPreview: null,
         editGlyphNodes: false, editGlyphContours: false, editJoinAnchors: false,
         joinGuide: null,
-        ...(id && get().workspaceSection !== "thuluth" && get().workspaceSection !== "diwani" ? { workspaceSection: "edit" as const } : {}),
+        ...(id && get().workspaceSection !== "thuluth" && get().workspaceSection !== "diwani" && get().workspaceSection !== "kufic" ? { workspaceSection: "edit" as const } : {}),
       });
     },
     addLettering: (item) => {
@@ -614,7 +618,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       commit(`Compose Arabic word (${items.length} glyphs)`, (doc) => ({
         ...doc, lettering: relayoutHarakat(doc.lettering ?? [], [...(doc.lettering ?? []), ...items]),
       }));
-      set({ selectedLetteringId: items[0]!.id, selection: [], tool: "select", workspaceSection: "edit" });
+      set({ selectedLetteringId: items[0]!.id, selection: [], tool: "select", ...(get().workspaceSection === "kufic" ? {} : { workspaceSection: "edit" as const }) });
     },
     replaceLetteringGroup: (groupId, items) => {
       if (!items.length) return;
@@ -920,6 +924,9 @@ export const useStudio = create<StudioState>()((set, get) => {
     })),
     setDiwaniSettings: (patch) => commit("Update Diwani settings", (doc) => ({
       ...doc, diwani: sanitizeDiwaniSettings({ ...sanitizeDiwaniSettings(doc.diwani), ...patch }),
+    })),
+    setKuficSettings: (patch) => commit("Update Kufic settings", (doc) => ({
+      ...doc, kufic: sanitizeKuficSettings({ ...sanitizeKuficSettings(doc.kufic), ...patch }),
     })),
     setLetteringBaselineOffset: (id, offset) => {
       if (!Number.isFinite(offset) || Math.abs(offset) > 10000) return;

@@ -29,6 +29,7 @@ import {
   Type,
   Waves,
   Layers3,
+  LayoutGrid,
   SlidersHorizontal,
   Settings2,
   X,
@@ -61,6 +62,7 @@ import { JoinPathsPanel } from "./JoinPathsPanel";
 import { LetteringPanel } from "./LetteringPanel";
 import { ThuluthPanel } from "./ThuluthPanel";
 import { DiwaniPanel } from "./DiwaniPanel";
+import { KuficPanel } from "./KuficPanel";
 import { GlyphTransformPanel } from "./GlyphTransformPanel";
 import { RibbonJoinInspector } from "./RibbonJoinInspector";
 import { StudioLayersPanel } from "./StudioLayersPanel";
@@ -1930,6 +1932,7 @@ const MAIN_SECTIONS = [
   { id: "text", label: "كتابة", icon: Type },
   { id: "thuluth", label: "الثلث", icon: Compass },
   { id: "diwani", label: "الديواني", icon: Waves },
+  { id: "kufic", label: "الكوفي", icon: LayoutGrid },
   { id: "ornaments", label: "المكتبة", icon: Sparkles },
   { id: "edit", label: "تعديل", icon: SlidersHorizontal },
   { id: "layers", label: "العناصر", icon: Layers3 },
@@ -1980,7 +1983,7 @@ export function RightPanel({
     if (top) setExpanded(true);
   };
   const title: Record<typeof section, string> = {
-    text: "إضافة كتابة", thuluth: "محرر خط الثلث", diwani: "محرر الديواني والجلي", ornaments: "مكتبة التشكيل العربي",
+    text: "إضافة كتابة", thuluth: "محرر خط الثلث", diwani: "محرر الديواني والجلي", kufic: "محرر الكوفي والشعارات", ornaments: "مكتبة التشكيل العربي",
     edit: "تعديل العنصر", layers: "عناصر التصميم",
     draw: "أدوات الرسم", advanced: "الإعدادات المتقدمة",
   };
@@ -1990,7 +1993,7 @@ export function RightPanel({
       className={cn(
         top
           ? "flex min-w-0 flex-1 items-center justify-center gap-1"
-          : "hidden shrink-0 grid-cols-7 border-b border-border p-1 sm:grid",
+          : "hidden shrink-0 grid-cols-8 border-b border-border p-1 sm:grid",
       )}
     >
       {MAIN_SECTIONS.map(({ id, label, icon: Icon }) => (
@@ -2036,6 +2039,7 @@ export function RightPanel({
              section === "text" ? "اكتب الكلمة، اختر الخط، ثم أضفها" :
              section === "thuluth" ? "تركيب وقياس بالنقاط وأدوات الألفات والذيول" :
              section === "diwani" ? "انسياب وميل وكثافة وتراكب ومساحات سالبة" :
+             section === "kufic" ? "شبكة خلايا ووحدات هندسية وتناظر وتكرار للشعارات" :
              section === "ornaments" ? "حركات ونقاط وكشائد ومقاطع خطاطية أصلية قابلة لتحرير مساراتها" :
              section === "layers" ? "رتب عملك وحدد العنصر الذي تريد تعديله" :
              section === "draw" ? "اختر الأداة ثم استخدم مساحة الرسم" :
@@ -2082,6 +2086,7 @@ export function RightPanel({
         {section === "text" && <LetteringPanel section="words" onCreated={onClose} />}
         {section === "thuluth" && <ThuluthPanel />}
         {section === "diwani" && <DiwaniPanel />}
+        {section === "kufic" && <KuficPanel />}
         {section === "ornaments" && <LetteringPanel section="marks" onCreated={onClose} />}
         {section === "layers" && <StudioLayersPanel />}
         {section === "draw" && <StudioDrawingPanel onChoose={onClose} />}

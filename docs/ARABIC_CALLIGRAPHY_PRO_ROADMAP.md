@@ -208,7 +208,31 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   stroke-aware wrap tools, dedicated Jali mark-filling rules, and
   real-device touch/stylus verification. Covered by
   `src/calligraphy/__tests__/diwani.test.ts`.
-- Next: P12 — Kufic / logo editor.
+- P12 (Kufic / logo workspace core): implemented on
+  `feat/kufic-logo-workspace`. A dedicated Arabic RTL «الكوفي» workspace
+  over the shared engine for building from a blank page (templates stay
+  optional): square vs geometric presets (cell size, stroke unit and gap
+  in cells), editor-only cell grid + symmetry axes (never exported,
+  settings persisted in the project and validated on load; older projects
+  omit them), editable geometric units (horizontal/vertical bars, right-
+  angle corner, tee, frame with a real even-odd counter, block, diamond)
+  added as ordinary vector objects snapped to the grid, square discipline
+  for words (snap to cells, rotation constrained to 90°, slant removed),
+  baseline/column alignment and even cell-gap distribution, mirrored
+  word copies around the artboard centre axes, grid (2×2) and circular
+  (×4) word repeats, and shortcuts to existing object align/distribute/
+  mirror/radial-repeat plus text-to-outline writing and the boolean /
+  transparent-gap / multiple-outline tools in «تعديل» for Arabic and
+  English logos. Font honesty: no bundled font is a verified professional
+  Kufic font, so the panel directs designers to import a licensed one;
+  no Kufic shaping or alternates are claimed. Remaining P12 sub-stages,
+  explicitly not done: a verified licensed Kufic font with reviewed
+  shaping, live cell snapping inside glyph drag/scale gestures (snapping
+  currently applies on unit placement and the square/alignment actions;
+  object dragging keeps the existing snap system), a paint-by-cell letter
+  builder, and real-device touch/stylus verification. Covered by
+  `src/calligraphy/__tests__/kufic.test.ts`.
+- Next: P13 — design tools, layers and alignment gap review.
 
 ## P2 — Authentic composition tools
 
