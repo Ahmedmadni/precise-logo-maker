@@ -39,7 +39,11 @@ import {glyphLassoHits,groupMoveIds,translateGlyphSelection} from "../../calligr
 import {preciseGlyphBounds, morphOutline, bendOutline, deformOutlineRegion, adjustOutlineThickness, thicknessAmountFromDrag, type MorphRegion} from "../../calligraphy/morph";
 import { glyphMorphPatch } from "../../calligraphy/morphJoinAnchors";
 import { CATALOG_DRAG_MIME, createCatalogShape } from "../../calligraphy/shapeCatalog";
-import { moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
+import { glyphPointToWorld, moveOutlineNodeWithHandles, outlineNodes, worldToGlyphPoint } from "../../calligraphy/pathEditor";
+import {
+  geometricRegionHandlePoint, glyphLocalBounds, moveGlyphRegion, moveSemanticGlyphPart,
+  semanticPartHandlePoint, type GeometricGlyphRegion, type SemanticGlyphPart,
+} from "../../calligraphy/glyphRegions";
 import { moveLinkedCubicControl } from "../../calligraphy/handleCoupling";
 import { LetteringGlyph } from "./LetteringGlyph";
 import { CanvasVectorShape } from "./CanvasVectorShape";
@@ -222,6 +226,10 @@ export function StudioCanvas() {
   } | null>(null);
   const [freeDeform, setFreeDeform] = useState(false);
   const [thicknessMode, setThicknessMode] = useState(false);
+  const [regionMode, setRegionMode] = useState(false);
+  // P04: geometric bands work on any glyph; semantic parts only exist where
+  // the user manually labelled contours (contourRoles). Never conflated.
+  const [regionKind, setRegionKind] = useState<"geometric" | "semantic">("geometric");
   const [thicknessRadius, setThicknessRadius] = useState(300);
   const [thicknessSoftness, setThicknessSoftness] = useState(100);
   const [thicknessWhole, setThicknessWhole] = useState(false);
@@ -263,6 +271,24 @@ export function StudioCanvas() {
             !item.hidden,
         )
       : undefined;
+  const regionItem =
+    regionMode &&
+    !freeDeform &&
+    !thicknessMode &&
+    !lassoEnabled &&
+    !knifeTarget &&
+    !editGlyphNodes &&
+    !editGlyphContours &&
+    !editJoinAnchors &&
+    tool === "select"
+      ? (doc.lettering ?? []).find(
+          (item) =>
+            item.id === selectedLetteringId &&
+            item.kind === "outline" &&
+            item.pathData &&
+            !item.hidden,
+        )
+      : undefined;
   // The influence indicator is editor-only: hide it when the mode, tool or
   // selection changes so it can never linger over a different glyph.
   useEffect(() => {
@@ -276,9 +302,9 @@ export function StudioCanvas() {
   }, [selectedLetteringId]);
   const [bendRegion, setBendRegion] = useState<MorphRegion>("outer-half");
   const scaleDragRef = useRef<{
-    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform" | "thickness"; side: number;
+    id: string; start: Point; axis: "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY" | "deform" | "thickness" | "region"; side: number;
     value: number; dimension: number; rotation: number; pivot: Point; bendRegion: MorphRegion; radius?: number;
-    strength?: number; falloff?: number; startClient?: Point; whole?: boolean;
+    strength?: number; falloff?: number; startClient?: Point; whole?: boolean; region?: string;
   } | null>(null);
   type GlyphHandlePreview={id:string;patch:Partial<LetteringItem>};
   const handleGesture=useRef<{lastClient:Point;source:LetteringItem[]|undefined}|null>(null);
@@ -505,7 +531,7 @@ export function StudioCanvas() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if(e.target instanceof HTMLElement&&(e.target.isContentEditable||["INPUT","TEXTAREA","SELECT","BUTTON"].includes(e.target.tagName)))return;
-      if (e.key === "Escape" && (scaleDragRef.current?.axis === "deform" || scaleDragRef.current?.axis === "thickness")) cancelActiveInteraction();
+      if (e.key === "Escape" && (scaleDragRef.current?.axis === "deform" || scaleDragRef.current?.axis === "thickness" || scaleDragRef.current?.axis === "region")) cancelActiveInteraction();
       if (e.code === "Space") setSpaceDown(true);
       if (e.key === "Shift") setShiftDown(true);
     };
@@ -784,6 +810,13 @@ export function StudioCanvas() {
         ? target.closest("[data-glyph-handle]") : null;
       const edge = resizeNode?.getAttribute("data-glyph-handle");
       const glyph = doc.lettering?.find((item) => item.id === selectedLetteringId);
+      const regionHandle = regionMode && !freeDeform && !thicknessMode && !editGlyphNodes && !editGlyphContours && !editJoinAnchors
+        ? target.closest("[data-glyph-region]")?.getAttribute("data-glyph-region") : null;
+      if (regionHandle && glyph?.kind === "outline" && glyph.pathData) {
+        scaleDragRef.current = {id:glyph.id,start:world,axis:"region",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,region:regionHandle};
+        beginHandleGesture(pt(e.clientX,e.clientY));
+        return;
+      }
       if (thicknessMode && !freeDeform && !edge && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && glyph?.kind === "outline" && glyph.pathData && target.closest("[data-thickness]")) {
         scaleDragRef.current = {id:glyph.id,start:world,axis:"thickness",side:1,value:1,dimension:1,rotation:glyph.rotation,pivot:{x:glyph.x,y:glyph.y},bendRegion,radius:thicknessRadius,falloff:thicknessSoftness / 100,whole:thicknessWhole,startClient:pt(e.clientX,e.clientY)};
         beginHandleGesture(pt(e.clientX,e.clientY));
@@ -952,6 +985,22 @@ export function StudioCanvas() {
       }
       if(scale){
         const dx=world.x-scale.start.x,dy=world.y-scale.start.y;
+        if(scale.axis==="region"){
+          const item=gesture.source?.find(entry=>entry.id===scale.id);
+          if(!item?.pathData||!scale.region)return null;
+          const start=worldToGlyphPoint(item,scale.start.x,scale.start.y);
+          const end=worldToGlyphPoint(item,world.x,world.y);
+          if(!start||!end)return null;
+          // Recompute from the gesture-start outline every frame (no
+          // accumulation); glyphMorphPatch carries join anchors along.
+          // Attached harakat are separate items and do not follow (P05).
+          const delta={x:end.x-start.x,y:end.y-start.y};
+          const path=scale.region.startsWith("sem:")
+            ?moveSemanticGlyphPart(item.pathData,item.contourRoles,scale.region.slice(4) as SemanticGlyphPart,delta)
+            :moveGlyphRegion(item.pathData,scale.region.slice(4) as GeometricGlyphRegion,delta);
+          const patch=path?glyphMorphPatch(item,path):null;
+          return patch?{id:item.id,patch}:null;
+        }
         if(scale.axis==="thickness"){
           const item=gesture.source?.find(entry=>entry.id===scale.id);
           if(!item?.pathData||!scale.startClient)return null;
@@ -1700,6 +1749,48 @@ export function StudioCanvas() {
               zoom={view.zoom}
             />
           )}
+          {regionItem && (() => {
+            // P04 editor-only handles (never exported). Geometric bands are
+            // generic bounding-box regions; semantic handles appear only for
+            // contours the user manually labelled in the contours panel.
+            const localBounds = glyphLocalBounds(regionItem.pathData!);
+            if (!localBounds) return null;
+            const geometric: { id: GeometricGlyphRegion; label: string }[] = [
+              { id: "upper", label: "الأعلى" }, { id: "middle", label: "الوسط" },
+              { id: "lower", label: "الأسفل" }, { id: "start", label: "البداية" },
+              { id: "center", label: "المركز" }, { id: "end", label: "النهاية" },
+              { id: "inner", label: "الداخل" }, { id: "outer", label: "الخارج" },
+            ];
+            const semantic: { id: SemanticGlyphPart; label: string }[] = [
+              { id: "head", label: "رأس" }, { id: "body", label: "جسم" },
+              { id: "tail", label: "ذيل" }, { id: "join", label: "وصلة" },
+              { id: "dot", label: "نقطة" }, { id: "counter", label: "فراغ" },
+            ];
+            const handles = regionKind === "geometric"
+              ? geometric.map((h) => ({ key: `geo:${h.id}`, label: h.label, color: "#f59e0b",
+                  point: geometricRegionHandlePoint(h.id, localBounds) }))
+              : semantic.flatMap((h) => {
+                  const point = semanticPartHandlePoint(regionItem.pathData!, regionItem.contourRoles, h.id);
+                  return point ? [{ key: `sem:${h.id}`, label: h.label, color: "#a855f7", point }] : [];
+                });
+            const radius = 13 / view.zoom;
+            return (
+              <g>
+                {handles.map((h) => {
+                  const world = glyphPointToWorld(regionItem, h.point.x, h.point.y);
+                  return (
+                    <g key={h.key}>
+                      <circle data-glyph-region={h.key} cx={world.x} cy={world.y} r={radius}
+                        fill={h.color} fillOpacity="0.85" stroke="#fff" strokeWidth={1.5}
+                        vectorEffect="non-scaling-stroke" className="cursor-move" />
+                      <text x={world.x} y={world.y - radius - 3 / view.zoom} textAnchor="middle"
+                        fontSize={11 / view.zoom} fill={h.color} pointerEvents="none">{h.label}</text>
+                    </g>
+                  );
+                })}
+              </g>
+            );
+          })()}
           {thicknessItem && (() => {
             const bounds = preciseGlyphBounds(thicknessItem);
             return bounds ? (
@@ -1718,7 +1809,7 @@ export function StudioCanvas() {
             ) : null;
           })()}
           {/* Touch-accessible stretch and rotation handles; not exported. */}
-          {!editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool === "select" && (doc.lettering ?? [])
+          {!regionMode && !editGlyphNodes && !editGlyphContours && !editJoinAnchors && tool === "select" && (doc.lettering ?? [])
             .filter((item) => item.id === selectedLetteringId && item.kind === "outline")
             .map((item) => <GlyphTransformHandles key={`resize-${item.id}`}
               item={letteringPreview?.id === item.id ? { ...item, ...letteringPreview.patch } : item}
@@ -1927,8 +2018,17 @@ export function StudioCanvas() {
               <option value="whole">كامل المسار</option>
             </select>
           </label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>{setFreeDeform(e.target.checked);if(e.target.checked)setThicknessMode(false);}}/> تشويه حر بالسحب</label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={thicknessMode} onChange={e=>{setThicknessMode(e.target.checked);if(e.target.checked)setFreeDeform(false);}}/> سماكة الحرف بالسحب</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={freeDeform} onChange={e=>{setFreeDeform(e.target.checked);if(e.target.checked){setThicknessMode(false);setRegionMode(false);}}}/> تشويه حر بالسحب</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={thicknessMode} onChange={e=>{setThicknessMode(e.target.checked);if(e.target.checked){setFreeDeform(false);setRegionMode(false);}}}/> سماكة الحرف بالسحب</label>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={regionMode} onChange={e=>{setRegionMode(e.target.checked);if(e.target.checked){setFreeDeform(false);setThicknessMode(false);}}}/> مناطق الحرف بالسحب</label>
+          {regionMode&&<label className="flex flex-wrap items-center gap-2 text-xs">نوع المنطقة
+            <select aria-label="نوع منطقة الحرف" className="min-h-10 rounded border border-border bg-background px-2" value={regionKind}
+              onChange={e=>setRegionKind(e.target.value as "geometric" | "semantic")}>
+              <option value="geometric">هندسية عامة (أعلى/وسط/أسفل/بداية/نهاية)</option>
+              <option value="semantic">دلالية مصنفة يدويًا (رأس/جسم/ذيل)</option>
+            </select></label>}
+          {regionMode&&regionKind==="geometric"&&<p className="text-[11px] text-muted-foreground">اسحب أي مقبض: المنطقة تتحرك بتدرج ناعم والمناطق البعيدة ثابتة. هذه مناطق هندسية عامة، وليست تقسيمًا دلاليًا تلقائيًا لرأس الحرف وذيله. Escape للإلغاء.</p>}
+          {regionMode&&regionKind==="semantic"&&<p className="text-[11px] text-muted-foreground">{(() => { const item=(doc.lettering??[]).find(entry=>entry.id===selectedLetteringId); const labelled=Object.values(item?.contourRoles??{}).filter(role=>role!=="unassigned").length; return labelled ? "اسحب مقبض الجزء المصنف (رأس/جسم/ذيل/وصلة/نقطة/فراغ) لتحريك كونتوراته فقط. Escape للإلغاء." : "لا توجد أجزاء مصنفة بعد: صنّف الكونتورات أولًا من لوحة الكونتورات (رأس/جسم/ذيل...) ثم اسحب مقابضها هنا."; })()}</p>}
           {thicknessMode&&<p className="text-[11px] text-muted-foreground">اسحب داخل إطار الحرف: لأعلى/يمين للتسميك، ولأسفل/يسار للترقيق. مركز المنطقة هو بداية السحب، وEscape للإلغاء.</p>}
           {thicknessMode&&<label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={thicknessWhole} onChange={e=>setThicknessWhole(e.target.checked)}/> الحرف بالكامل</label>}
           {thicknessMode&&!thicknessWhole&&<label className="block text-xs">نصف قطر منطقة السماكة: {thicknessRadius}<input aria-label="نصف قطر منطقة السماكة" type="range" min="50" max="1000" step="25" value={thicknessRadius} onChange={e=>setThicknessRadius(Number(e.target.value))} className="w-full"/></label>}
