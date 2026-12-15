@@ -68,7 +68,23 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   move with thickness changes. Covered by
   `src/calligraphy/__tests__/thickness.test.ts`; real-device touch
   verification remains outstanding (see P0).
-- Next: P04 — head/body/tail glyph region controls.
+- P04 (head/body/tail glyph region controls): implemented on
+  `feat/glyph-region-handles`. Two explicitly distinct kinds of part:
+  (a) geometric regions (`src/calligraphy/glyphRegions.ts`) — generic
+  upper/middle/lower, start/centre/end (Arabic start = right side) and
+  inner/outer bands of the glyph bounding box with smoothstep weights, far
+  points pinned exactly; (b) semantic parts — only contours the user
+  manually labelled via `contourRoles` (head/body/tail/join/dot/counter),
+  moved as whole contours through `moveOutlineContour`. No automatic
+  font-dependent semantic segmentation is claimed. The canvas adds an Arabic
+  region mode with labelled drag handles (mouse/pen/touch, gesture-start
+  outline as baseline, one undo entry, Escape/pointer-cancel restores, join
+  anchors carried by `glyphMorphPatch`, editor-only so export is unaffected).
+  Known limits: attached harakat are separate items and do not follow region
+  drags yet (P05); geometric bands are bounding-box based, not stroke-aware.
+  Covered by `src/calligraphy/__tests__/glyphRegions.test.ts`; real-device
+  touch verification remains outstanding (see P0).
+- Next: P05 — join and diacritic protection during deformation.
 
 ## P2 — Authentic composition tools
 
