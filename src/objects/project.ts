@@ -161,6 +161,16 @@ export const parseProject = (raw: string): DocumentState | null => {
           !Number.isFinite(t.alifNuqta) || t.alifNuqta < 1 || t.alifNuqta > 24 ||
           typeof t.showNuqta !== "boolean") return null;
     }
+    // P11 Diwani/Jali workspace settings; older projects omit the field.
+    if (doc.diwani !== undefined) {
+      const d = doc.diwani;
+      if (!d || typeof d !== "object" || Array.isArray(d) ||
+          (d.mode !== "diwani" && d.mode !== "jali") ||
+          !Number.isFinite(d.slantDeg) || d.slantDeg < -35 || d.slantDeg > 15 ||
+          !Number.isFinite(d.curl) || d.curl < 0 || d.curl > 100 ||
+          !Number.isFinite(d.density) || d.density < 0 || d.density > 100 ||
+          typeof d.showGuides !== "boolean") return null;
+    }
     if (doc.glyphLibrary !== undefined &&
       (!Array.isArray(doc.glyphLibrary) || !combineGlyphLibrary([], doc.glyphLibrary))) {
       return null;
