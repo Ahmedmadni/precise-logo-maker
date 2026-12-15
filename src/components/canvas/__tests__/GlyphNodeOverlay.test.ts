@@ -20,7 +20,8 @@ describe("glyph node overlay", () => {
   });
   it("retains hit targets and selected handle size at different zoom levels", () => {
     const html = render(path, 1, 2);
-    expect(html).toContain('r="9"');
+    // P06: 28px touch hit radius at zoom 2; selected visual stays 8px.
+    expect(html).toContain('r="14"');
     expect(html).toContain('r="4"');
     expect(html).toContain('pointer-events="all"');
     expect(html).toContain('pointer-events="none"');

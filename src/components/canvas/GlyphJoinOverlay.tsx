@@ -14,7 +14,7 @@ export function GlyphJoinOverlay({ item, zoom }: { item: LetteringItem; zoom: nu
       {([{ side: "entry", point: entry, color: "#34c5b0" },
         { side: "exit", point: exit, color: "#e3a84e" }] as const).map(({ side, point, color }) =>
         <g key={side} data-join-side={side} className="cursor-crosshair">
-          <circle cx={point.x} cy={point.y} r={19 / zoom} fill="transparent" stroke="none" pointerEvents="all" />
+          <circle cx={point.x} cy={point.y} r={28 / zoom} fill="transparent" stroke="none" pointerEvents="all" />
           <circle cx={point.x} cy={point.y} r={7 / zoom} fill={color}
             stroke="#13191b" strokeWidth={1.5 / zoom} pointerEvents="none" />
         </g>,

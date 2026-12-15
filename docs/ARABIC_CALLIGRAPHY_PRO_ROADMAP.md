@@ -96,7 +96,23 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   position so a join to a neighbour is not dragged away, and unpinning
   allows deliberate separation. Covered by haraka anchoring tests;
   real-device touch verification remains outstanding (see P0).
-- Next: P06 — handle, preview and undo refinements.
+- P06 (handle, preview and undo refinements): implemented on
+  `feat/handle-preview-undo-polish`. Audit first: frame-coalesced previews
+  recomputed from the gesture-start baseline, one commit per completed
+  drag, pointer-cancel/pinch cancellation and nearest-handle resolution at
+  any zoom already worked and were kept. Gaps fixed: invisible hit targets
+  grew to a 56px touch / 44px mouse-pen diameter (transform, region, node,
+  join and ribbon handles) with the visual handle unchanged; region
+  handles shrank visually from 13px to 9px radius behind the larger hit
+  circle; hover (ring) and active (white ring) states for transform and
+  region handles; an Arabic live numeric readout during scale, rotation,
+  extend, bend, thickness, region and free-deform drags; and Escape now
+  cancels every in-progress gesture (glyph/object handles, node, contour,
+  join, ribbon, letter, group, lasso, knife, pen, brush, paint) restoring
+  the original, instead of only deform/thickness/region. Covered by
+  `handleInteraction.test.ts` and glyph-handle tests; real-device touch
+  verification remains outstanding (see P0).
+- Next: P07 — boolean path operations.
 
 ## P2 — Authentic composition tools
 

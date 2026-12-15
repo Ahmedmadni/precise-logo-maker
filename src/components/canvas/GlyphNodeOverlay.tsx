@@ -27,7 +27,7 @@ export const GlyphNodeOverlay = memo(function GlyphNodeOverlay({
         <g key={n.id} data-outline-node={n.id}
           className="cursor-crosshair" aria-label={n.role === "anchor" ? "نقطة تثبيت الحرف" : "مقبض منحنى Bézier"}>
           <circle cx={world.x} cy={world.y}
-            r={18 / zoom} fill="transparent" stroke="none" pointerEvents="all" />
+            r={28 / zoom} fill="transparent" stroke="none" pointerEvents="all" />
           <circle cx={world.x} cy={world.y}
             r={(n.id === selectedId ? 8 : 6) / zoom}
             fill={n.role === "anchor" ? "var(--color-primary)" : "#45c5d5"}

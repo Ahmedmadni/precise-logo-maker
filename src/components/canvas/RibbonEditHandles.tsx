@@ -34,7 +34,7 @@ export function RibbonEditHandles({ item, glyphs, zoom }: {
         stroke="#e7ac56" strokeDasharray={3/zoom + " " + 3/zoom} strokeWidth={1.5/zoom} pointerEvents="none" />
       {keys.map(({ id, point, color, title }) => (
         <g key={id} data-ribbon-handle={id} className="cursor-crosshair" aria-label={title}>
-          <circle cx={point.x} cy={point.y} r={21 / zoom} stroke="none"
+          <circle cx={point.x} cy={point.y} r={28 / zoom} stroke="none"
             fill="transparent" pointerEvents="all" />
           <title>{title}</title>
           {id.endsWith("-width") ? <rect x={point.x-6/zoom} y={point.y-6/zoom}

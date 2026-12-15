@@ -1,5 +1,6 @@
 import type { LetteringItem } from "../../calligraphy/model";
 import { outlineNodes, glyphPointToWorld } from "../../calligraphy/pathEditor";
+import { handleHitRadiusPx, handleVisualRadiusPx, handleVisualState, type HandlePointerType } from "./handleInteraction";
 
 export type GlyphHandleAxis = "scaleX" | "scaleY" | "rotation" | "extend" | "extendY" | "bendX" | "bendY";
 export type GlyphHandleEdge = "right" | "left" | "top" | "bottom" | "rotate" | "extend" | "extend-left" | "extend-up" | "extend-down" | "bend-right" | "bend-left" | "bend-up" | "bend-down";
@@ -37,10 +38,12 @@ export function glyphTransformHandles(item: LetteringItem): GlyphHandle[] {
 }
 
 /** Resolve overlapping touch targets by distance, not SVG paint order. */
-export function nearestGlyphHandle(handles: GlyphHandle[], point: { x: number; y: number }, zoom: number): GlyphHandle | undefined {
+export function nearestGlyphHandle(handles: GlyphHandle[], point: { x: number; y: number }, zoom: number, pointerType?: HandlePointerType): GlyphHandle | undefined {
   if (!Number.isFinite(zoom) || zoom <= 0) return undefined;
   let best: GlyphHandle | undefined;
-  let distance = 19 / zoom;
+  // P06: touch gets a 56px-diameter target, mouse/pen 44px; the visual
+  // handle itself stays 12px so the canvas does not get busier.
+  let distance = handleHitRadiusPx(pointerType) / zoom;
   for (const handle of handles) {
     const d = Math.hypot(handle.x - point.x, handle.y - point.y);
     if (d <= distance && (!best || d < distance)) {
@@ -52,7 +55,7 @@ export function nearestGlyphHandle(handles: GlyphHandle[], point: { x: number; y
 }
 
 /** Interactive on-canvas glyph handles are not rendered in exported SVG. */
-export function GlyphTransformHandles({ item, zoom }: { item: LetteringItem; zoom: number }) {
+export function GlyphTransformHandles({ item, zoom, hoveredEdge, activeEdge }: { item: LetteringItem; zoom: number; hoveredEdge?: string | null; activeEdge?: string | null }) {
   const handles = glyphTransformHandles(item);
   const top = handles.find((h) => h.edge === "top");
   const rotate = handles.find((h) => h.edge === "rotate");
@@ -64,11 +67,21 @@ export function GlyphTransformHandles({ item, zoom }: { item: LetteringItem; zoo
         <g key={handle.edge} data-glyph-handle={handle.edge}
           className={handle.axis === "rotation" ? "cursor-grab" : "cursor-nwse-resize"}>
           <title>{handle.axis === "bendX" ? (handle.side === 1 ? "ثني الطرف الأيمن" : "ثني الطرف الأيسر") : handle.axis === "bendY" ? (handle.side === 1 ? "ثني الطرف العلوي" : "ثني الطرف السفلي") : handle.axis === "extend" ? (handle.side === 1 ? "مد موضعي لليمين" : "مد موضعي لليسار") : handle.axis === "extendY" ? (handle.side === 1 ? "مد موضعي للأعلى" : "مد موضعي للأسفل") : handle.edge}</title>
-          <circle cx={handle.x} cy={handle.y} r={19 / zoom} fill="transparent"
+          <circle cx={handle.x} cy={handle.y} r={handleHitRadiusPx("touch") / zoom} fill="transparent"
             stroke="none" pointerEvents="all" />
-          <circle cx={handle.x} cy={handle.y} r={6 / zoom}
-            fill={handle.axis === "bendX" || handle.axis === "bendY" ? "#a78bfa" : handle.axis === "extend" || handle.axis === "extendY" ? "#65c98a" : handle.axis === "rotation" ? "#40bfbf" : "#d1a95e"}
-            stroke="#111111" strokeWidth={1.5 / zoom} pointerEvents="none" />
+          {(() => {
+            const state = handleVisualState(handle.edge, hoveredEdge, activeEdge);
+            return (<>
+              {state !== "idle" && <circle cx={handle.x} cy={handle.y}
+                r={(handleVisualRadiusPx(state) + 4) / zoom} fill="none"
+                stroke={state === "active" ? "#ffffff" : "#d9b76e"}
+                strokeWidth={1.5 / zoom} pointerEvents="none" />}
+              <circle cx={handle.x} cy={handle.y} r={handleVisualRadiusPx(state) / zoom}
+                fill={handle.axis === "bendX" || handle.axis === "bendY" ? "#a78bfa" : handle.axis === "extend" || handle.axis === "extendY" ? "#65c98a" : handle.axis === "rotation" ? "#40bfbf" : "#d1a95e"}
+                stroke={state === "active" ? "#ffffff" : "#111111"}
+                strokeWidth={(state === "active" ? 2.5 : 1.5) / zoom} pointerEvents="none" />
+            </>);
+          })()}
         </g>
       ))}
     </g>
