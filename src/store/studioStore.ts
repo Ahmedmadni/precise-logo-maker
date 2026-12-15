@@ -14,6 +14,7 @@ import { DEFAULT_BRUSH, type BrushSettings } from "../core/tracing/vectorBrush";
 import { bakeRibbonAsOutline } from "../calligraphy/bakeUnion";
 import { booleanGlyphOperation, type PathBooleanOp } from "../calligraphy/pathBooleans";
 import { applyOverlapGap, bakeOverlapGap, removeOverlapGap } from "../calligraphy/overlapGap";
+import { bakeGlyphOutlines } from "../calligraphy/multipleOutlines";
 import { defaultCalligraphyGuides, relayoutHarakat, remapMarksAfterRecomposition, snapGlyphToBaseline, type CalligraphyGuideSettings } from "../calligraphy/harakaAnchoring";
 import type { Unit } from "../core/coordinates/units";
 import { toPx } from "../core/coordinates/units";
@@ -254,6 +255,8 @@ export interface StudioState {
   removeOverlapGap: (backId: string, gapId: string) => void;
   /** Convert one live gap to final outlines; original back glyph retained hidden. */
   bakeOverlapGap: (backId: string, gapId: string) => { ok: boolean; reason?: string };
+  /** P09: convert a glyph's outline bands to separate editable outlines. */
+  bakeGlyphOutlines: (id: string) => { ok: boolean; reason?: string };
   setLetteringHidden: (id: string, hidden: boolean) => void;
   toggleBakedVersion: (id: string) => void;
   setCustomThuluthFont: (fontDataUrl: string) => void;
@@ -856,6 +859,24 @@ export const useStudio = create<StudioState>()((set, get) => {
       }));
       set({ selectedLetteringId: result.outline.id, glyphMultiIds: [],
         glyphLassoActive: false, lassoActive: false, tool: "select", workspaceSection: "edit" });
+      return { ok: true };
+    },
+    bakeGlyphOutlines: (id) => {
+      get().commitLetteringPreview();
+      const item = (get().doc.lettering ?? []).find((candidate) => candidate.id === id);
+      if (!item) return { ok: false, reason: "لم يُعثر على الحرف" };
+      const result = bakeGlyphOutlines(item);
+      if (!result.ok) return { ok: false, reason: result.reason };
+      commit("Bake glyph outline bands to paths", (doc) => {
+        const lettering = doc.lettering ?? [];
+        const index = lettering.findIndex((candidate) => candidate.id === id);
+        if (index < 0) return doc;
+        const next = lettering.map((candidate) =>
+          candidate.id === id ? { ...candidate, outlines: [] } : candidate);
+        // Bands sit directly behind their glyph, preserving stacking.
+        next.splice(index, 0, ...result.bands);
+        return { ...doc, lettering: next };
+      });
       return { ok: true };
     },
     setLetteringHidden: (id, hidden) => commit(hidden ? "Hide lettering layer" : "Show lettering layer",

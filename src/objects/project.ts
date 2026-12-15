@@ -61,6 +61,16 @@ export const parseProject = (raw: string): DocumentState | null => {
               typeof gap.id !== "string" || typeof gap.frontId !== "string" ||
               !Number.isFinite(gap.width) || gap.width < 0 || gap.width > 100)) return null;
       }
+      if (item.outlines !== undefined) {
+        // P09 multiple outline bands; older projects omit the field.
+        if (!Array.isArray(item.outlines) || item.outlines.length > 8 ||
+            item.outlines.some((band) => !band || typeof band !== "object" ||
+              typeof band.id !== "string" || typeof band.color !== "string" ||
+              !Number.isFinite(band.width) || band.width < 0 || band.width > 100 ||
+              !Number.isFinite(band.gap) || band.gap < 0 || band.gap > 100 ||
+              !["outside", "center", "inside"].includes(band.position) ||
+              !["round", "miter", "bevel"].includes(band.join))) return null;
+      }
       if (item.ribbon !== undefined) {
         const link = item.ribbon;
         if (!link || typeof link !== "object" ||

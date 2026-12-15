@@ -44,7 +44,8 @@ const ringArea = (ring: Pt[]): number => {
 
 /** Offset one closed ring by `delta` (positive expands the ring's interior
  * region, negative shrinks it). Miter joins clamped to 3x, bevel fallback. */
-function offsetRing(ringIn: Pt[], delta: number): Pt[] | null {
+export type OffsetJoin = "round" | "miter" | "bevel";
+function offsetRing(ringIn: Pt[], delta: number, join: OffsetJoin = "miter"): Pt[] | null {
   const ring = ringIn
     .slice(0, -1)
     .filter((p, i, all) => i === 0 || p[0] !== all[i - 1]![0] || p[1] !== all[i - 1]![1]);
@@ -72,10 +73,23 @@ function offsetRing(ringIn: Pt[], delta: number): Pt[] | null {
     const my = prev[1] + next[1];
     const mLen = Math.hypot(mx, my);
     const dot = prev[0] * next[0] + prev[1] * next[1];
-    if (mLen < 1e-9 || dot < -0.9) {
-      // Sharp reversal: bevel with both edge offsets.
+    if (mLen < 1e-9 || dot < -0.9 || join === "bevel") {
+      // Bevel (or sharp reversal): both edge offsets, straight join.
       out.push([x + prev[0] * delta, y + prev[1] * delta]);
       out.push([x + next[0] * delta, y + next[1] * delta]);
+      continue;
+    }
+    if (join === "round") {
+      // Arc of radius |delta| between the two edge offsets.
+      const a1 = Math.atan2(prev[1], prev[0]);
+      let sweep = Math.atan2(next[1], next[0]) - a1;
+      while (sweep > Math.PI) sweep -= 2 * Math.PI;
+      while (sweep < -Math.PI) sweep += 2 * Math.PI;
+      const steps = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 8)));
+      for (let step = 0; step <= steps; step++) {
+        const angle = a1 + (sweep * step) / steps;
+        out.push([x + Math.cos(angle) * delta, y + Math.sin(angle) * delta]);
+      }
       continue;
     }
     // Miter point along the bisector so each edge shifts by exactly delta:
@@ -89,23 +103,25 @@ function offsetRing(ringIn: Pt[], delta: number): Pt[] | null {
 
 const closeRing = (ring: Pt[]): Pt[] => [...ring, ring[0]!];
 
-/** Expand a filled geometry by `width` artboard px (holes shrink). */
-export function expandGeometry(geom: Geom, width: number): Geom | null {
-  const w = clampOverlapGapWidth(width);
-  if (w === 0) return geom;
+/** Offset a filled geometry by a signed distance (positive expands,
+ * negative shrinks; holes move the opposite way). Null when it collapses. */
+export function offsetGeometry(geom: Geom, delta: number, join: OffsetJoin = "miter"): Geom | null {
+  if (!Number.isFinite(delta)) return null;
+  if (delta === 0) return geom;
   try {
     const polygons: Pt[][][] = [];
     for (const poly of geom as Pt[][][]) {
-      const outer = offsetRing(poly[0]!, w);
+      const outer = offsetRing(poly[0]!, delta, join);
       if (!outer || outer.length < 3) continue;
+      if (Math.sign(ringArea(outer)) !== Math.sign(ringArea(poly[0]!.slice(0, -1)))) continue;
+      if (Math.abs(ringArea(outer)) < 0.01) continue;
       const rings: Pt[][] = [closeRing(outer)];
       for (const hole of poly.slice(1)) {
-        const shrunk = offsetRing(hole, -w);
-        // A hole that collapses or inverts is filled by the expansion.
-        if (!shrunk || shrunk.length < 3) continue;
-        if (Math.sign(ringArea(shrunk)) !== Math.sign(ringArea(hole.slice(0, -1)))) continue;
-        if (Math.abs(ringArea(shrunk)) < 0.01) continue;
-        rings.push(closeRing(shrunk));
+        const moved = offsetRing(hole, -delta, join);
+        if (!moved || moved.length < 3) continue;
+        if (Math.sign(ringArea(moved)) !== Math.sign(ringArea(hole.slice(0, -1)))) continue;
+        if (Math.abs(ringArea(moved)) < 0.01) continue;
+        rings.push(closeRing(moved));
       }
       polygons.push(rings);
     }
@@ -114,10 +130,15 @@ export function expandGeometry(geom: Geom, width: number): Geom | null {
       polygons.length > 1
         ? union(polygons[0] as Geom, ...(polygons.slice(1) as Geom[]))
         : ([polygons[0]] as Geom);
-    return merged.length ? merged : null;
+    return merged.length && geometryArea(merged) > 0.01 ? merged : null;
   } catch {
     return null;
   }
+}
+
+/** Expand a filled geometry by `width` artboard px (holes shrink). */
+export function expandGeometry(geom: Geom, width: number): Geom | null {
+  return offsetGeometry(geom, clampOverlapGapWidth(width));
 }
 
 /** Actual ink overlap area between two outline glyphs, or null if either

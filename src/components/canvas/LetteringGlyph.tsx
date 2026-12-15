@@ -1,7 +1,8 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import type { LetteringItem } from "../../calligraphy/model";
 import { HARAKAT, ORNAMENTS, fontFamily, letteringTransform, overlapGapMaskId, overlapGapStrokeWidth, safePath, validOverlapGaps } from "../../calligraphy/model";
 import { buildRibbonPath } from "../../calligraphy/ribbonJoin";
+import { outlineBandGeometries } from "../../calligraphy/multipleOutlines";
 
 interface LetteringGlyphProps {
   item: LetteringItem;
@@ -45,6 +46,9 @@ export function sameLetteringGlyphProps(prev: LetteringGlyphProps, next: Letteri
 }
 
 export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, offset, overridePath, allItems }: LetteringGlyphProps) {
+  const bands = useMemo(() => item.kind === "outline" && !item.hidden
+    ? outlineBandGeometries(offset ? { ...item, x: item.x + offset.x, y: item.y + offset.y } : item)
+    : [], [item, offset]);
   if (item.hidden) return null;
   const size = Number.isFinite(item.size)?Math.max(1, Math.min(1000, item.size)):48;
   const itemToDraw = offset ? { ...item, x: item.x + offset.x, y: item.y + offset.y } : item;
@@ -82,6 +86,10 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
         </g>;
       })}
     </mask></defs>}
+    {bands.length > 0 && <g mask={maskId ? `url(#${maskId})` : undefined} aria-hidden="true">
+      {bands.map(({ band, path }) => <path key={band.id} d={path} transform="scale(1 -1)"
+        fill={band.color} fillRule="evenodd" pointerEvents="none" />)}
+    </g>}
     <g data-lettering-id={item.id} transform={transform} mask={maskId ? `url(#${maskId})` : undefined}>
       {outline ? (
         <>
