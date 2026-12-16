@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Download, FileText, Share2 } from "lucide-react";
 import { useStudio } from "../../store/studioStore";
-import { hasExportArtwork } from "../../objects/export";
+import { hasExportArtwork, type ExportOptions } from "../../objects/export";
 import { serializeProject } from "../../objects/project";
 import { pdfExportMode, renderPdf, type PdfExportMode } from "../../objects/pdf";
 import { canShareFile, downloadFile, shareFile } from "../../objects/fileDelivery";
@@ -11,16 +11,19 @@ interface Props {
   background: boolean;
   disabled: boolean;
   nativeSave?: (file: File) => Promise<boolean>;
+  selection?: ExportOptions["selection"];
+  cropToContent?: boolean;
+  cropPadding?: number;
 }
 
-export function LogoShareExports({ lang, background, disabled, nativeSave }: Props) {
+export function LogoShareExports({ lang, background, disabled, nativeSave, selection, cropToContent, cropPadding }: Props) {
   const doc = useStudio(s => s.doc);
   const [busy, setBusy] = useState(false);
   const [vectorPdf, setVectorPdf] = useState(true);
-  const [prepared, setPrepared] = useState<{ file: File; doc: typeof doc; background: boolean; vectorPdf: boolean; mode: PdfExportMode } | null>(null);
+  const [prepared, setPrepared] = useState<{ file: File; doc: typeof doc; background: boolean; vectorPdf: boolean; selection: Props["selection"]; cropToContent?: boolean | undefined; cropPadding?: number | undefined; mode: PdfExportMode } | null>(null);
   const [error, setError] = useState("");
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
-  const pdf = prepared?.doc === doc && prepared.background === background && prepared.vectorPdf === vectorPdf ? prepared.file : null;
+  const pdf = prepared?.doc === doc && prepared.background === background && prepared.vectorPdf === vectorPdf && prepared.selection === selection && prepared.cropToContent === cropToContent && prepared.cropPadding === cropPadding ? prepared.file : null;
   const button = "flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-start text-sm font-semibold hover:bg-accent disabled:opacity-40";
 
   const preparePdf = async () => {
@@ -29,10 +32,10 @@ export function LogoShareExports({ lang, background, disabled, nativeSave }: Pro
     try {
       useStudio.getState().commitLetteringPreview();
       const snapshot = useStudio.getState().doc;
-      const options = { background, pdfMode: vectorPdf ? "vector" as const : "raster" as const };
+      const options: ExportOptions = { background, pdfMode: vectorPdf ? "vector" : "raster", ...(selection ? { selection } : {}), cropToContent, cropPadding };
       const blob = await renderPdf(snapshot, options);
-      setPrepared({ file: new File([blob], "logo.pdf", { type: "application/pdf" }), doc: snapshot, background, vectorPdf, mode: pdfExportMode(snapshot, options) });
-    } catch { setError(tr("تعذر تجهيز PDF. جرّب تصدير SVG أو تحويل النص إلى مسارات.", "PDF preparation failed. Try SVG or convert text to outlines.")); }
+      setPrepared({ file: new File([blob], "logo.pdf", { type: "application/pdf" }), doc: snapshot, background, vectorPdf, selection, cropToContent, cropPadding, mode: pdfExportMode(snapshot, options) });
+    } catch (cause) { setError(cause instanceof Error && /[\u0600-\u06FF]/.test(cause.message) && lang === "ar" ? cause.message : tr("تعذر تجهيز PDF. جرّب تصدير SVG أو تحويل النص إلى مسارات.", "PDF preparation failed. Try SVG or convert text to outlines.")); }
     finally { setBusy(false); }
   };
   const deliver = async (file: File, share: boolean) => {
@@ -62,7 +65,7 @@ export function LogoShareExports({ lang, background, disabled, nativeSave }: Pro
       <span>{tr("PDF فيكتور (مسارات)", "Vector PDF (paths)")}
         <span className="block text-[11px] font-normal text-muted-foreground">{tr("مسارات حقيقية قابلة للتكبير دون فقدان جودة؛ النص الحي يحوّل الملف لصورة عالية الدقة", "Real paths that scale without quality loss; live text falls back to a high-resolution image")}</span></span>
     </label>
-    <button type="button" className={button} disabled={disabled || busy || !hasExportArtwork(doc)} onClick={() => void preparePdf()}>
+    <button type="button" className={button} disabled={disabled || busy || !hasExportArtwork(doc, selection)} onClick={() => void preparePdf()}>
       <span>{busy && !pdf ? tr("جار تجهيز الملف…", "Preparing file…") : tr("تجهيز PDF", "Prepare PDF")}
         <span className="block text-[11px] font-normal text-muted-foreground">{vectorPdf ? tr("مسارات فيكتور داخل صفحة بأبعاد الشعار", "Vector paths on an artboard-sized page") : tr("صورة عالية الدقة داخل صفحة بأبعاد الشعار", "High-resolution image on an artboard-sized page")}</span></span>
       <FileText className="h-5 w-5 shrink-0" />

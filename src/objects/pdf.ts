@@ -1,8 +1,8 @@
 import type { DocumentState } from "../store/studioStore";
-import { hasExportArtwork, renderPng, type ExportOptions } from "./export";
+import { hasExportArtwork, renderPng, resolveExportViewport, type ExportOptions } from "./export";
 
 /** Fit one artboard onto a PDF page without distortion or unsafe raster sizes. */
-export function pdfLayout(artboard: DocumentState["artboard"]) {
+export function pdfLayout(artboard: Pick<DocumentState["artboard"], "width" | "height">) {
   const { width, height } = artboard;
   if (![width, height].every((n) => Number.isFinite(n) && n > 0))
     throw new Error("Invalid artboard dimensions");
@@ -43,8 +43,10 @@ export async function renderPdf(
   doc: DocumentState,
   options: ExportOptions = { background: true },
 ): Promise<Blob> {
-  const layout = pdfLayout(doc.artboard);
   if (!hasExportArtwork(doc, options.selection)) throw new Error("No visible artwork");
+  // Page follows the export viewport: artboard by default, cropped
+  // content bounds when cropToContent is on (Arabic error when empty).
+  const layout = pdfLayout(resolveExportViewport(doc, options));
   if (pdfExportMode(doc, options) === "vector") {
     const { renderVectorPdf } = await import("./pdfVector");
     return renderVectorPdf(doc, options, layout);
