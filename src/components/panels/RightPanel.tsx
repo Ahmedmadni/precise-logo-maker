@@ -63,6 +63,7 @@ import { LetteringPanel } from "./LetteringPanel";
 import { ThuluthPanel } from "./ThuluthPanel";
 import { DiwaniPanel } from "./DiwaniPanel";
 import { KuficPanel } from "./KuficPanel";
+import { CompositionAssistantPanel } from "./CompositionAssistantPanel";
 import { GlyphTransformPanel } from "./GlyphTransformPanel";
 import { RibbonJoinInspector } from "./RibbonJoinInspector";
 import { StudioLayersPanel } from "./StudioLayersPanel";
@@ -1976,6 +1977,7 @@ const MAIN_SECTIONS = [
   { id: "edit", label: "تعديل", icon: SlidersHorizontal },
   { id: "layers", label: "العناصر", icon: Layers3 },
   { id: "draw", label: "رسم", icon: PenTool },
+  { id: "assist", label: "المساعد", icon: Sparkles },
 ] as const;
 
 const ADVANCED_LABELS: Record<Tab, string> = {
@@ -2024,7 +2026,7 @@ export function RightPanel({
   const title: Record<typeof section, string> = {
     text: "إضافة كتابة", thuluth: "محرر خط الثلث", diwani: "محرر الديواني والجلي", kufic: "محرر الكوفي والشعارات", ornaments: "مكتبة التشكيل العربي",
     edit: "تعديل العنصر", layers: "عناصر التصميم",
-    draw: "أدوات الرسم", advanced: "الإعدادات المتقدمة",
+    draw: "أدوات الرسم", assist: "مساعد التركيب", advanced: "الإعدادات المتقدمة",
   };
   const sectionNavigation = (
     <nav
@@ -2032,7 +2034,7 @@ export function RightPanel({
       className={cn(
         top
           ? "flex min-w-0 flex-1 items-center justify-center gap-1"
-          : "hidden shrink-0 grid-cols-8 border-b border-border p-1 sm:grid",
+          : "hidden shrink-0 grid-cols-9 border-b border-border p-1 sm:grid",
       )}
     >
       {MAIN_SECTIONS.map(({ id, label, icon: Icon }) => (
@@ -2082,6 +2084,7 @@ export function RightPanel({
              section === "ornaments" ? "حركات ونقاط وكشائد ومقاطع خطاطية أصلية قابلة لتحرير مساراتها" :
              section === "layers" ? "رتب عملك وحدد العنصر الذي تريد تعديله" :
              section === "draw" ? "اختر الأداة ثم استخدم مساحة الرسم" :
+             section === "assist" ? "اقتراحات محلية للتوازن والتوزيع تقبلها أو ترفضها" :
              "خيارات متخصصة للرسم الهندسي"}
           </p>
         </div>
@@ -2129,6 +2132,7 @@ export function RightPanel({
         {section === "ornaments" && <LetteringPanel section="marks" onCreated={onClose} />}
         {section === "layers" && <StudioLayersPanel />}
         {section === "draw" && <StudioDrawingPanel onChoose={onClose} />}
+        {section === "assist" && <CompositionAssistantPanel />}
         {section === "edit" && (selected
           ? selected.kind === "bridge"
             ? <RibbonJoinInspector key={selected.id} item={selected} />
