@@ -272,7 +272,27 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   composition with baselines/leading, variable-font support, mixed
   Arabic/Latin/numeral run ordering review, and licensed-font coverage
   reporting per script workspace. Covered by shaping tests.
-- Next: P15 — project management, save and recovery gap review.
+- P15 (project management, save and recovery — gap review): implemented on
+  `feat/project-management-recovery`. Audit found already sound and kept:
+  debounced autosave to localStorage + IndexedDB with timestamp ordering,
+  partial (drawing-only) fallback, retry, restore on launch, flush on
+  pagehide/visibilitychange/freeze, `.logo` export/import with strict
+  validation and old-version compatibility, Android SAF open/save, and a
+  confirm before starting a new design. Gaps implemented: persisted
+  project `name` (validated; older projects omit it) with rename, save-as
+  to a named `.logo` file, a shared web/mobile project library with
+  recent projects (8, refresh-by-name), named local version snapshots
+  (12), duplicate and remove — all storing the same `.logo` payload so
+  fonts/paths/layers/effects/outlines/gaps round-trip, with an explicit
+  size budget that refuses oversize payloads instead of evicting autosave;
+  opening a file/recent/version now confirms before replacing canvas work;
+  corrupt, foreign, newer-version and damaged project files fail with
+  distinct Arabic messages and leave current work untouched; closing the
+  page warns only when autosave actually failed or was partial. Covered by
+  `src/objects/projectLibrary.test.ts`. Explicitly deferred, not claimed:
+  cloud sync/multi-device library, version diff/branching, autosave
+  history timeline beyond manual snapshots, and real-device verification.
+- Next: P16 — professional export (SVG/PNG/PDF) gap review.
 
 ## P2 — Authentic composition tools
 

@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import type { DocumentState } from "../store/studioStore";
 import { buildSvgDocument, renderPng, type ExportOptions } from "../objects/export";
-import { parseProject, serializeProject } from "../objects/project";
+import { parseProject, serializeProject, describeProjectError } from "../objects/project";
 import { decodeReferencePayload } from "./referencePayload";
 
 interface NativeDocumentsBridge {
@@ -48,7 +48,7 @@ async function saveBlob(blob: Blob, filename: string, mimeType: string): Promise
   return true;
 }
 export async function saveAndroidProject(doc: DocumentState): Promise<boolean> {
-  return saveBlob(new Blob([serializeProject(doc)], { type: "application/json" }), "design.logo", "application/json");
+  return saveBlob(new Blob([serializeProject(doc)], { type: "application/json" }), doc.name ? `${doc.name.replace(/[\\/:*?"<>|]/g, "-")}.logo` : "design.logo", "application/json");
 }
 /** Save prepared PDF or editable project through the same Android document picker. */
 export async function saveAndroidExportFile(file: File): Promise<boolean> {
@@ -67,7 +67,7 @@ export async function openAndroidProject(): Promise<DocumentState | null> {
   if (result.cancelled) return null;
   if (typeof result.content !== "string") throw new Error("Android returned no project data");
   const doc = parseProject(result.content);
-  if (!doc) throw new Error("Invalid .logo project");
+  if (!doc) throw new Error(describeProjectError(result.content)?.ar ?? "ملف المشروع غير صالح؛ لم يتغير عملك الحالي.");
   return doc;
 }
 

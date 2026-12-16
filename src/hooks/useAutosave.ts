@@ -77,6 +77,13 @@ export function useAutosave():void{
     const onPageShow=(event:PageTransitionEvent)=>{
       if(event.persisted&&dirty){retries=0;persist();}
     };
+    // P15: warn before closing only when local saving actually failed or
+    // was partial; a healthy autosave must never nag on every close.
+    const onBeforeUnload=(event:BeforeUnloadEvent)=>{
+      const state=useStudio.getState().autosaveStatus;
+      if(state==="failed"||state==="partial"){event.preventDefault();event.returnValue="";}
+    };
+    window.addEventListener("beforeunload",onBeforeUnload);
     window.addEventListener("pagehide",persist);
     window.addEventListener("pageshow",onPageShow);
     document.addEventListener("visibilitychange",onVisibility);
@@ -85,6 +92,7 @@ export function useAutosave():void{
       unsubscribe();
       persist();cancelled=true;
       if(timer)clearTimeout(timer);
+      window.removeEventListener("beforeunload",onBeforeUnload);
       window.removeEventListener("pagehide",persist);
       window.removeEventListener("pageshow",onPageShow);
       document.removeEventListener("visibilitychange",onVisibility);
