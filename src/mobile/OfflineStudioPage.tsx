@@ -8,11 +8,10 @@ import { RightPanel } from "../components/panels/RightPanel";
 import { StatusBar } from "../components/panels/StatusBar";
 import { AutosaveStatus } from "../components/panels/AutosaveStatus";
 import { SimpleToolBar } from "../components/toolbar/SimpleToolBar";
+import { FirstHint } from "../components/toolbar/FirstHint";
 import type { SimpleAdvancedTab, SimplePanelSection } from "../components/toolbar/simpleToolbar";
 import { StudioHeaderOffline } from "./StudioHeaderOffline";
-import { MobileBrushControls } from "./MobileBrushControls";
 import { MobileNodeControls } from "./MobileNodeControls";
-import { StudioEmptyGuide } from "../components/canvas/StudioEmptyGuide";
 import { useAutosave } from "../hooks/useAutosave";
 import {useCustomTypeface} from "../hooks/useCustomTypeface";
 import { useStudioShortcuts } from "../hooks/useStudioShortcuts";
@@ -113,9 +112,8 @@ export function OfflineStudioPage() {
         <ClientOnly fallback={<div className="h-full w-full bg-background" />}>
           <CanvasWithShortcuts />
         </ClientOnly>
-        <StudioEmptyGuide openPanel={openProperties} />
-        <MobileBrushControls panelOpen={panelOpen} />
-        <MobileNodeControls panelOpen={panelOpen} />
+        <FirstHint openPanel={openPanel} />
+                <MobileNodeControls panelOpen={panelOpen} />
         <ClientOnly fallback={null}>
           <SelectionQuickEdit panelOpen={panelOpen} openPanel={openProperties} />
         </ClientOnly>

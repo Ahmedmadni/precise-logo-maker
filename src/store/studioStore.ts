@@ -45,6 +45,8 @@ import {
 
 import { geometryBounds, unionBounds } from "../core/geometry/math";
 import { createConcentricGrid, createGrid, createSquareGrid, type Grid } from "../grids";
+import { applyGridPreset as applyGridPresetToGrids, type GridPresetId } from "../grids/presets";
+import { eraserHits } from "../editor/eraser";
 import { cleanStroke } from "../core/tracing/simplify";
 import type { GridCell } from "../grids/cells";
 import type { ReferenceImage } from "../objects/reference";
@@ -323,6 +325,11 @@ export interface StudioState {
   setTrace: (patch: Partial<TraceSettings>) => void;
   brush: BrushSettings;
   setBrush: (patch: Partial<BrushSettings>) => void;
+  /** Brush eraser mode: dragging deletes touched artwork (one undo each). */
+  brushEraser: boolean;
+  setBrushEraser: (on: boolean) => void;
+  /** Delete artwork touched by the eraser circle; no-op when nothing hits. */
+  eraseAt: (point: Point, radius: number) => void;
   /** Re-runs the stroke cleanup over every selected freehand path. */
   smoothSelection: () => void;
 
@@ -344,6 +351,8 @@ export interface StudioState {
   ) => void;
   updateGrid: (id: string, patch: Partial<Grid>) => void;
   removeGrid: (id: string) => void;
+  /** One-tap grid preset (square/Kufic/circular/none) as one undo step. */
+  applyGridPreset: (preset: GridPresetId) => void;
 
   setSelection: (ids: string[]) => void;
   toggleSelection: (id: string) => void;
@@ -1024,8 +1033,20 @@ export const useStudio = create<StudioState>()((set, get) => {
 
     brush: DEFAULT_BRUSH,
     setBrush: (patch) => set((s) => ({ brush: { ...s.brush, ...patch } })),
+    brushEraser: false,
+    setBrushEraser: (brushEraser) => set({ brushEraser }),
+    eraseAt: (point, radius) => {
+      const hits = eraserHits(get().doc.objects, point, radius);
+      if (hits.length === 0) return;
+      const gone = new Set(hits);
+      commit("Erase artwork", (doc) => ({
+        ...doc,
+        objects: doc.objects.filter((object) => !gone.has(object.id)),
+      }));
+      set((s) => ({ selection: s.selection.filter((id) => !gone.has(id)) }));
+    },
     setView: (view) => set({ view }),
-    setTool: (tool) => set((s)=>({ tool, glyphLassoActive:false,glyphMultiIds:[],lassoActive:false,nodeLassoTargetId:null,pathNodeSelection:null,knifeTargetId:null, pathControlSelection:tool==="select"?s.pathControlSelection:null })),
+    setTool: (tool) => set((s)=>({ tool, brushEraser: tool==="brush" ? s.brushEraser : false, glyphLassoActive:false,glyphMultiIds:[],lassoActive:false,nodeLassoTargetId:null,pathNodeSelection:null,knifeTargetId:null, pathControlSelection:tool==="select"?s.pathControlSelection:null })),
     setCursor: (cursor) => set({ cursor }),
     viewport: { width: 1200, height: 800 },
     setViewport: (viewport) => set({ viewport }),
@@ -1278,6 +1299,20 @@ export const useStudio = create<StudioState>()((set, get) => {
         ...doc,
         grids: doc.grids.filter((g) => g.id !== id),
       })),
+
+    applyGridPreset: (preset) => {
+      const doc = get().doc;
+      const result = applyGridPresetToGrids(
+        doc.grids,
+        preset,
+        artboardCenter(doc.artboard),
+        Math.max(doc.artboard.width, doc.artboard.height),
+      );
+      if (result.grids !== doc.grids) {
+        commit(`Grid preset ${preset}`, (current) => ({ ...current, grids: result.grids }));
+      }
+      set({ showGrids: result.showGrids });
+    },
 
     setSelection: (ids) => {
       get().commitLetteringPreview();

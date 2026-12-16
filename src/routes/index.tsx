@@ -3,15 +3,14 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ClientOnly } from "@tanstack/react-router";
 import { StudioCanvas } from "../components/canvas/StudioCanvas";
 import { SelectionQuickEdit } from "../components/canvas/SelectionQuickEdit";
-import { MobileBrushControls } from "../mobile/MobileBrushControls";
 import { MobileNodeControls } from "../mobile/MobileNodeControls";
 import { RightPanel } from "../components/panels/RightPanel";
 import { StatusBar } from "../components/panels/StatusBar";
 import { AutosaveStatus } from "../components/panels/AutosaveStatus";
 import { SimpleToolBar } from "../components/toolbar/SimpleToolBar";
+import { FirstHint } from "../components/toolbar/FirstHint";
 import type { SimpleAdvancedTab, SimplePanelSection } from "../components/toolbar/simpleToolbar";
 import { StudioHeader } from "../components/toolbar/StudioHeader";
-import { StudioEmptyGuide } from "../components/canvas/StudioEmptyGuide";
 import { useAutosave } from "../hooks/useAutosave";
 import {useCustomTypeface} from "../hooks/useCustomTypeface";
 import { useServiceWorker } from "../lib/pwa";
@@ -72,11 +71,10 @@ function StudioPage() {
         <ClientOnly fallback={<div className="h-full w-full bg-background" />}>
           <CanvasWithShortcuts />
         </ClientOnly>
-        <StudioEmptyGuide openPanel={openProperties} />
+        <FirstHint openPanel={openPanel} />
         <ClientOnly fallback={null}>
           <>
-            <MobileBrushControls panelOpen={panelOpen} />
-            <MobileNodeControls panelOpen={panelOpen} />
+                        <MobileNodeControls panelOpen={panelOpen} />
             <SelectionQuickEdit panelOpen={panelOpen} openPanel={openProperties} />
           </>
         </ClientOnly>

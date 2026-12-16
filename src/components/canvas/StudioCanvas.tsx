@@ -154,6 +154,8 @@ export function StudioCanvas() {
   const paint = useStudio((s) => s.paint);
   const trace = useStudio((s) => s.trace);
   const brush = useStudio((s) => s.brush);
+  const brushEraser = useStudio((s) => s.brushEraser);
+  const eraseAt = useStudio((s) => s.eraseAt);
   const paintCells = useStudio((s) => s.paintCells);
   const showGrids = useStudio((s) => s.showGrids);
   const guideLayer = useStudio((s) => s.guideLayer);
@@ -212,6 +214,7 @@ export function StudioCanvas() {
   const [paintPreview, setPaintPreview] = useState<GridCell[]>([]);
   const paintStrokeRef = useRef<Map<string, GridCell> | null>(null);
   const paintEraseRef = useRef(false);
+  const eraserDragRef = useRef(false);
   const [hoverWorld, setHoverWorld] = useState<Point | null>(null);
   const [snap, setSnap] = useState<SnapResult | null>(null);
   const [spaceDown, setSpaceDown] = useState(false);
@@ -640,6 +643,7 @@ export function StudioCanvas() {
     brushPreviewSchedulerRef.current?.clear();
     setBrushTrail([]);
     paintStrokeRef.current = null;
+    eraserDragRef.current = false;
     setPaintPreview([]);
     setSnap(null);
     setHoveredHandle(null); setActiveHandle(null); setDragReadout(null);
@@ -734,6 +738,13 @@ export function StudioCanvas() {
     if(knifeTarget&&!guideLayer.edit){
       knifeDrag.current={source:knifeTarget,start:world};
       setKnifeLine({source:knifeTarget,start:world,end:world});setKnifeProposal(null);setKnifeNotice("");
+      return;
+    }
+
+    // Brush eraser: press/drag deletes touched artwork, nothing is drawn.
+    if (tool === "brush" && brushEraser) {
+      eraserDragRef.current = true;
+      eraseAt(world, Math.max(brush.size / 2, 8));
       return;
     }
 
@@ -1222,6 +1233,11 @@ export function StudioCanvas() {
       return;
     }
 
+    if (eraserDragRef.current) {
+      eraseAt(world, Math.max(brush.size / 2, 8));
+      return;
+    }
+
     if (brushTrailRef.current) {
       // Some WebViews omit the actual current pointer location from the
       // coalesced batch. Append the dispatched event after the history.
@@ -1459,6 +1475,10 @@ export function StudioCanvas() {
         if (scope === "word" && groupId) useStudio.getState().moveLetteringGroup(groupId, offset.x, offset.y);
         else moveLettering(id, offset.x, offset.y);
       }
+      return;
+    }
+    if (eraserDragRef.current) {
+      eraserDragRef.current = false;
       return;
     }
     if (paintStrokeRef.current) {

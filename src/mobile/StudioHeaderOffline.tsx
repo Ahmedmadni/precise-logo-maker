@@ -193,28 +193,9 @@ export function StudioHeaderOffline({
         className="flex h-11 w-10 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-accent disabled:opacity-30">
         <Undo2 className="h-5 w-5" />
       </button>
-      <button type="button" onClick={redo} disabled={!canRedo} aria-label={tr("إعادة", "Redo")}
-        className="hidden h-11 w-10 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-accent disabled:opacity-30 sm:flex">
-        <Redo2 className="h-5 w-5" />
-      </button>
-      <button type="button" onClick={fit} title={tr("ملاءمة اللوحة", "Fit artboard")}
-        aria-label={tr("ملاءمة اللوحة", "Fit artboard")}
-        className="hidden h-11 w-10 shrink-0 items-center justify-center rounded-lg text-foreground hover:bg-accent sm:flex">
-        <Maximize2 className="h-4 w-4" />
-      </button>
       <button type="button" aria-expanded={menu === "file"} onClick={() => open("file")} aria-label={tr("المشروع", "Project")}
         className={`${borderButton} px-2.5`}>
         <FolderOpen className="h-4 w-4" /><span className="hidden sm:inline">{tr("المشروع", "Project")}</span>
-      </button>
-      <button type="button" aria-expanded={menu === "view"} onClick={() => open("view")}
-        aria-label={tr("العرض", "View")} className={`${borderButton} hidden px-2.5 sm:inline-flex`}>
-        <Settings2 className="h-4 w-4" /><span className="hidden sm:inline">{tr("عرض", "View")}</span>
-      </button>
-      <button type="button" onClick={() => onAppearanceChange?.(appearance === "dark" ? "light" : "dark")}
-        aria-label={tr(appearance === "dark" ? "تفعيل الوضع الفاتح" : "تفعيل الوضع الداكن", appearance === "dark" ? "Switch to light theme" : "Switch to dark theme")}
-        title={tr("تبديل المظهر", "Switch appearance")}
-        className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-foreground hover:bg-accent sm:inline-flex">
-        {appearance === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
       </button>
       <button type="button" data-studio-export aria-expanded={menu === "export"} onClick={() => open("export")}
         className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground">
