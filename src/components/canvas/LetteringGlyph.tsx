@@ -3,6 +3,7 @@ import type { LetteringItem } from "../../calligraphy/model";
 import { HARAKAT, ORNAMENTS, fontFamily, letteringTransform, overlapGapMaskId, overlapGapStrokeWidth, safePath, validOverlapGaps } from "../../calligraphy/model";
 import { buildRibbonPath } from "../../calligraphy/ribbonJoin";
 import { outlineBandGeometries } from "../../calligraphy/multipleOutlines";
+import { gradientPaintId, linearGradientEndpoints, normalizeFillGradient } from "../../core/gradient";
 
 interface LetteringGlyphProps {
   item: LetteringItem;
@@ -59,12 +60,34 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
   const scale = size / unit;
   const weight=Number.isFinite(item.weight)?Math.max(0,Math.min(20,item.weight??0)):0;
   const outline = item.kind === "outline" ? safePath(overridePath ?? item.pathData) : "";
+  const gradient = normalizeFillGradient(item.fillGradient);
+  const paintId = gradientPaintId(item.id);
+  const fillPaint = gradient ? `url(#${paintId})` : item.color;
+  const ends = gradient?.type === "linear" ? linearGradientEndpoints(gradient.angle) : null;
+  const gradientDef = gradient ? (
+    <defs>
+      {gradient.type === "radial" ? (
+        <radialGradient id={paintId} cx={0.5} cy={0.5} r={0.5}>
+          {gradient.stops.map((s, i) => (
+            <stop key={i} offset={s.offset} stopColor={s.color} stopOpacity={s.opacity} />
+          ))}
+        </radialGradient>
+      ) : (
+        <linearGradient id={paintId} x1={ends!.x1} y1={ends!.y1} x2={ends!.x2} y2={ends!.y2}>
+          {gradient.stops.map((s, i) => (
+            <stop key={i} offset={s.offset} stopColor={s.color} stopOpacity={s.opacity} />
+          ))}
+        </linearGradient>
+      )}
+    </defs>
+  ) : null;
   if (item.kind === "bridge") {
     const d = safePath(buildRibbonPath(item, allItems ?? []) ?? undefined);
     if (!d) return null;
     return (
       <g data-lettering-id={item.id}>
-        <path d={d} fill={item.color}
+        {gradientDef}
+        <path d={d} fill={fillPaint}
           stroke={selected ? "var(--color-primary)" : "none"} strokeWidth={selected ? 1.6 : 0} />
         <path d={d} fill="none" stroke="transparent" strokeWidth={14} pointerEvents="stroke" />
       </g>
@@ -74,6 +97,7 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
   const maskId = gaps.length ? overlapGapMaskId(item) : undefined;
   return (
     <>
+    {gradientDef}
     {maskId && <defs><mask id={maskId} maskUnits="userSpaceOnUse" x={-100000} y={-100000} width={200000} height={200000}>
       <rect x={-100000} y={-100000} width={200000} height={200000} fill="#fff" />
       {gaps.map(({ gap, front }) => {
@@ -94,7 +118,7 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
       {outline ? (
         <>
         <path d={outline} transform={`scale(${scale} ${-scale})`}
-          fill={item.color} fillRule={item.fillRule ?? "nonzero"} stroke={item.color}
+          fill={fillPaint} fillRule={item.fillRule ?? "nonzero"} stroke={item.color}
           strokeWidth={weight / scale}
           strokeLinejoin="round"
           style={selected ? { filter: "drop-shadow(0 0 1.8px var(--color-primary))" } : undefined} />
@@ -105,13 +129,13 @@ export const LetteringGlyph = memo(function LetteringGlyph({ item, selected, off
       ) : mark ? (
         <path d={item.kind === "haraka" ? safePath(item.markPathData) || mark.path : mark.path}
           transform={`translate(${-size / 2} ${-size / 2}) scale(${size / 100})`}
-          fill={item.color} fillRule="evenodd"
+          fill={fillPaint} fillRule="evenodd"
           stroke={selected ? "var(--color-primary)" : "none"}
           strokeWidth={selected ? 4 : 0} />
       ) : item.kind === "text" ? (
         <text x={0} y={0} fontSize={size} fontFamily={fontFamily(item.font)}
           direction="rtl" unicodeBidi="plaintext" textAnchor="middle"
-          fill={item.color} stroke={selected ? "var(--color-primary)" : "none"}
+          fill={fillPaint} stroke={selected ? "var(--color-primary)" : "none"}
           strokeWidth={selected ? 0.4 : 0} paintOrder="stroke">
           {item.text}
         </text>

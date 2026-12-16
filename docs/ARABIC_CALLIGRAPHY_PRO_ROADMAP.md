@@ -257,9 +257,22 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   `src/editor/layerOps.test.ts`. Explicitly deferred, not claimed:
   rulers, smart alignment guides beyond the existing snap indicator,
   multiple artboards, drag-to-reorder layers (buttons instead),
-  gradient fills, a canvas eyedropper tool (copy appearance covers the
+  a canvas eyedropper tool (copy appearance covers the
   object-to-object case), grouping arbitrary objects, and real-device
   touch verification (P0).
+- P13 follow-up (fill gradients): implemented on `feat/fill-gradients`.
+  Shared linear (angle) and radial gradient model (up to 8 stops with
+  positions and per-stop opacity, objectBoundingBox-relative) for both
+  vector shapes (`Style.fillGradient`) and lettering
+  (`LetteringItem.fillGradient`); absence keeps the legacy solid fill.
+  Arabic editor with live preview, one undo per completed edit, strict
+  project validation, copy-appearance carries the gradient. SVG/PNG
+  export real paint servers; vector PDF paints real axial/radial
+  shading clipped to the path, with stop opacity as a luminosity mask
+  painted by a gray shading (verified by rendering a sample PDF:
+  translucent midpoint composites over the background). Glyph optical
+  weight stroke stays solid; P08 gaps, P09 bands and content crop keep
+  working. Covered by `src/objects/gradient.test.ts`. Not published.
 - P14 (Arabic shaping and fonts — gap review, first slice): implemented on
   `feat/shaping-unsupported-glyphs`. Audit found already sound: whole-word
   OpenType shaping via fontkit (contextual forms/ligatures preserved),

@@ -1,3 +1,5 @@
+import type { FillGradient } from "../gradient";
+
 export interface Point {
   x: number;
   y: number;
@@ -64,6 +66,8 @@ export interface Style {
   stroke: string;
   strokeWidth: number;
   fill: string;
+  /** Gradient fill paint; absent = solid `fill` (older projects). */
+  fillGradient?: FillGradient | undefined;
   /** 0–1, applies to the fill only. */
   fillOpacity?: number;
   /** 0–1, applies to the whole object. */

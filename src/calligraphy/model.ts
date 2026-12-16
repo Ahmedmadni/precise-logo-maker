@@ -1,4 +1,5 @@
 import type { RibbonLink } from "./ribbonJoin";
+import { gradientPaintId, gradientSvgDef, normalizeFillGradient, type FillGradient } from "../core/gradient";
 import { buildRibbonPath } from "./ribbonJoin";
 
 /**
@@ -59,6 +60,9 @@ export interface LetteringItem {
   size: number;
   rotation: number;
   color: string;
+  /** Gradient fill paint; absent = solid `color` (older projects).
+   * The optical-weight stroke stays the solid colour. */
+  fillGradient?: FillGradient | undefined;
   scaleX?: number;
   scaleY?: number;
   /** Shear angles in degrees, limited for predictable Bézier editing. */
@@ -246,12 +250,16 @@ export const overlapGapMaskSvg = (item: LetteringItem, allItems: LetteringItem[]
 
 export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []): string => {
   if (item.hidden) return "";
+  const gradient = normalizeFillGradient(item.fillGradient);
+  const paintId = gradientPaintId(item.id);
+  const fillPaint = gradient ? `url(#${paintId})` : safeColor(item.color);
+  const gradientDef = gradient ? gradientSvgDef(paintId, gradient) : "";
   if (item.kind === "bridge") {
     const path = safePath(buildRibbonPath(item, allItems) ?? undefined);
-    return path ? `  <path d="${path}" fill="${safeColor(item.color)}" />` : "";
+    return path ? `  ${gradientDef}<path d="${path}" fill="${fillPaint}" />` : "";
   }
   const size = Number.isFinite(item.size) ? Math.max(1, Math.min(1000, item.size)) : 48;
-  const attrs = `transform="${letteringTransform(item)}" fill="${safeColor(item.color)}"`;
+  const attrs = `transform="${letteringTransform(item)}" fill="${fillPaint}"`;
   const outlineWidth = Number.isFinite(item.weight) ? Math.max(0, Math.min(20, item.weight ?? 0)) : 0;
   if (item.kind === "outline") {
     const d = safePath(item.pathData);
@@ -260,7 +268,7 @@ export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []
     const s = size / units;
     const mask = overlapGapMaskSvg(item, allItems);
     const maskAttr = mask ? ` mask="url(#${overlapGapMaskId(item)})"` : "";
-    return `  ${mask}<g ${attrs}${maskAttr}><path d="${d}" transform="scale(${s} ${-s})" fill-rule="${item.fillRule === "evenodd" ? "evenodd" : "nonzero"}" stroke="${safeColor(item.color)}" stroke-width="${outlineWidth ? outlineWidth / s : 0}" stroke-linejoin="round" /></g>`;
+    return `  ${gradientDef}${mask}<g ${attrs}${maskAttr}><path d="${d}" transform="scale(${s} ${-s})" fill-rule="${item.fillRule === "evenodd" ? "evenodd" : "nonzero"}" stroke="${safeColor(item.color)}" stroke-width="${outlineWidth ? outlineWidth / s : 0}" stroke-linejoin="round" /></g>`;
   }
   if (item.kind === "haraka" || item.kind === "ornament") {
     const shape = item.kind === "haraka"
@@ -268,8 +276,8 @@ export const letteringSvg = (item: LetteringItem, allItems: LetteringItem[] = []
       : ORNAMENTS.find((m) => m.id === item.ornament);
     if (!shape) return "";
     const path = item.kind === "haraka" ? safePath(item.markPathData) || shape.path : shape.path;
-    return `  <g ${attrs}><path d="${path}" transform="translate(${-size / 2} ${-size / 2}) scale(${size / 100})" fill-rule="evenodd" /></g>`;
+    return `  ${gradientDef}<g ${attrs}><path d="${path}" transform="translate(${-size / 2} ${-size / 2}) scale(${size / 100})" fill-rule="evenodd" /></g>`;
   }
   const family = xmlEscape(fontFamily(item.font));
-  return `  <g ${attrs}><text x="0" y="0" font-size="${size}" font-family="${family}" direction="rtl" unicode-bidi="plaintext" text-anchor="middle">${xmlEscape(typeof item.text === "string" ? item.text : "")}</text></g>`;
+  return `  ${gradientDef}<g ${attrs}><text x="0" y="0" font-size="${size}" font-family="${family}" direction="rtl" unicode-bidi="plaintext" text-anchor="middle">${xmlEscape(typeof item.text === "string" ? item.text : "")}</text></g>`;
 };

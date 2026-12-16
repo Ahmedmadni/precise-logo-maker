@@ -71,7 +71,12 @@ export function toggleFavoriteColor(colors: string[] | undefined, color: string)
 
 /** Appearance clipboard payload: a detached copy of an object's style. */
 export function copyAppearance(style: Style): Style {
-  return { ...style };
+  return {
+    ...style,
+    ...(style.fillGradient
+      ? { fillGradient: { ...style.fillGradient, stops: style.fillGradient.stops.map((s) => ({ ...s })) } }
+      : {}),
+  };
 }
 
 /**

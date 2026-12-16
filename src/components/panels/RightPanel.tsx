@@ -35,6 +35,7 @@ import {
   X,
 } from "lucide-react";
 import type { AlignMode } from "../../objects/align";
+import { GradientEditor } from "./GradientEditor";
 
 import type { Unit } from "../../core/coordinates/units";
 import { fromPx, toPx } from "../../core/coordinates/units";
@@ -377,6 +378,22 @@ function PaintSection() {
         </div>
       </div>
 
+      <div dir="rtl">
+        <GradientEditor
+          key={first.id}
+          value={style.fillGradient}
+          solidColor={filled ? style.fill : "#5b8cff"}
+          onChange={(fillGradient) =>
+            setSelectionStyle(
+              fillGradient
+                ? { fillGradient, fill: filled ? style.fill : fillGradient.stops[0]!.color }
+                : { fillGradient: undefined },
+              "Change fill gradient",
+            )
+          }
+        />
+      </div>
+
       <PathfinderSection />
 
 
@@ -386,7 +403,7 @@ function PaintSection() {
           "rounded-md border border-border px-2 py-1 text-[11px]",
           filled ? "text-muted-foreground hover:bg-accent" : "bg-accent text-accent-foreground",
         )}
-        onClick={() => setSelectionStyle({ fill: filled ? "none" : "#5b8cff" }, "Toggle fill")}
+        onClick={() => setSelectionStyle(filled ? { fill: "none", fillGradient: undefined } : { fill: "#5b8cff" }, "Toggle fill")}
       >
         {t("No fill")}
       </button>
