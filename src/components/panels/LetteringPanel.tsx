@@ -53,6 +53,8 @@ export function LetteringPanel({ section, onCreated }: {
   const [markLoading, setMarkLoading] = useState(false);
   const [font, setFont] = useState<FontPreset>("Amiri");
   const [fontSize, setFontSize] = useState(180);
+  const [lineSpacing, setLineSpacing] = useState(1.4);
+  const [alignment, setAlignment] = useState<"right" | "center" | "left">("right");
   const [ink, setInk] = useState("#d1a95e");
   const [busy, setBusy] = useState(false);
   const [previewGlyphs, setPreviewGlyphs] = useState<LetteringItem[]>([]);
@@ -77,7 +79,7 @@ export function LetteringPanel({ section, onCreated }: {
   };
   const writeSymbol = (symbol: string) => {
     const result = insertAtSelection(phrase, caret.current.start, caret.current.end, symbol);
-    if (result.text.length > 120) return;
+    if (result.text.length > 240) return;
     setPhrase(result.text);
     caret.current = { start: result.caret, end: result.caret };
     requestAnimationFrame(() => {
@@ -100,7 +102,7 @@ export function LetteringPanel({ section, onCreated }: {
     setPreviewError("");
     const delay = setTimeout(() => {
       void composeArabicOutlines({
-        phrase, font, size: fontSize, color: ink,
+        phrase, font, size: fontSize, color: ink, lineSpacing, alignment,
         x: 0, y: 0, customFontData: doc.customThuluthFont,
       }).then((glyphs) => {
         if (!cancelled) { setPreviewGlyphs(glyphs); setPreviewBusy(false); }
@@ -113,7 +115,7 @@ export function LetteringPanel({ section, onCreated }: {
       });
     }, 250);
     return () => { cancelled = true; clearTimeout(delay); };
-  }, [mode, phrase, font, fontSize, ink, doc.customThuluthFont]);
+  }, [mode, phrase, font, fontSize, ink, lineSpacing, alignment, doc.customThuluthFont]);
 
   const items = doc.lettering ?? [];
   const selected = items.find((entry) => entry.id === selectedId);
@@ -143,7 +145,7 @@ export function LetteringPanel({ section, onCreated }: {
     setBusy(true);
     try {
       const rendered = await composeArabicOutlines({
-        phrase, font, size: fontSize, color: ink,
+        phrase, font, size: fontSize, color: ink, lineSpacing, alignment,
         x: doc.artboard.width / 2, y: doc.artboard.height / 2,
         customFontData: doc.customThuluthFont,
       });
@@ -237,14 +239,14 @@ export function LetteringPanel({ section, onCreated }: {
         <section className="space-y-3">
           <label className="block space-y-1">
             <span className="text-xs font-semibold">النص المراد تشكيله</span>
-            <textarea ref={textInput} dir="rtl" className={field + " min-h-24 resize-y"} maxLength={120} value={phrase}
+            <textarea ref={textInput} dir="rtl" className={field + " min-h-24 resize-y"} maxLength={240} value={phrase}
               onSelect={(e) => { caret.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
-              onChange={(e) => setPhrase(e.target.value)} placeholder="اكتب الكلمة أو العبارة العربية هنا" />
+              onChange={(e) => setPhrase(e.target.value)} placeholder="اكتب النص العربي هنا، واضغط Enter لسطر جديد بخط أساس مستقل" />
           </label>
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold">تشكيل النص</span>
-              <span className="text-xs text-muted-foreground">{phrase.length}/120</span>
+              <span className="text-xs text-muted-foreground">{phrase.length}/240</span>
             </div>
             <div className="grid grid-cols-6 gap-1">
               {HARAKAT.map((mark) => <Button key={mark.id} variant="outline" size="icon" className="h-11 w-full"
@@ -278,6 +280,29 @@ export function LetteringPanel({ section, onCreated }: {
                 value={ink} onChange={(e) => setInk(e.target.value)} />
             </label>
           </div>
+          <div className="space-y-2 rounded-xl border border-border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold">الأسطر والمحاذاة</span>
+              <span className="text-[11px] text-muted-foreground">Enter لسطر جديد</span>
+            </div>
+            <label className="block space-y-1">
+              <span className="text-xs">تباعد الأسطر: {lineSpacing.toFixed(2)}× حجم الخط</span>
+              <input className="w-full" type="range" min={0.8} max={2.5} step={0.05}
+                value={lineSpacing} aria-label="تباعد الأسطر"
+                onChange={(e) => setLineSpacing(Number(e.target.value))} />
+            </label>
+            <div className="grid grid-cols-3 gap-1" role="group" aria-label="محاذاة الأسطر">
+              {([["right", "يمين"], ["center", "وسط"], ["left", "يسار"]] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={alignment === value}
+                  className={`min-h-11 rounded-lg border px-2 text-xs font-semibold ${alignment === value ? "border-primary bg-primary/15 text-primary" : "border-border bg-background"}`}
+                  onClick={() => setAlignment(value)}>{label}</button>
+              ))}
+            </div>
+            <p className="text-[11px] leading-5 text-muted-foreground">
+              كل سطر يُشكَّل كاملًا بسياقه على خط أساس مستقل، والأسطر الفارغة تحتفظ بتباعدها،
+              وكل حرف يبقى مسارًا قابلًا للتحرير. أدلة خطوط الأساس تحريرية ولا تظهر في التصدير.
+            </p>
+          </div>
           <div className="flex min-h-36 items-center justify-center overflow-hidden rounded-xl border border-border bg-background p-3 text-center">
             {previewBusy ? <span className="text-xs text-muted-foreground">جار تشكيل مسارات الخط الفعلية...</span>
               : previewError ? <span role="alert" className="text-xs leading-6 text-destructive">{previewError}</span>
@@ -299,7 +324,7 @@ export function LetteringPanel({ section, onCreated }: {
           <button type="button" disabled={busy || !phrase.trim()} onClick={() => void compose()}
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 font-semibold text-primary-foreground disabled:opacity-50">
             {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <WandSparkles className="h-5 w-5" />}
-            {editRun ? "تحديث حروف الكلمة المحددة" : "إضافة الكلمة كحروف قابلة للتعديل"}
+            {editRun ? "تحديث حروف الكلمة المحددة" : "إضافة النص كحروف قابلة للتعديل"}
           </button>
           {editRun && <button className={button + " w-full"} onClick={() => setEditRun(null)} type="button">إلغاء استبدال الكلمة</button>}
           <p className="text-xs leading-5 text-muted-foreground">بعد إضافة الكلمة اضغط على أي حرف، ثم اختر «تعديل» للتحكم في حجمه، ومكانه، ونقاطه.</p>

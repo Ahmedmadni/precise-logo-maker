@@ -52,6 +52,10 @@ export interface ComposeOptions {
   alternateFeature?: string | undefined;
   /** A composable set of OpenType features; retained legacy single-tag support. */
   alternateFeatures?: string[] | undefined;
+  /** Multi-line: baseline distance as a multiple of font size (0.8–2.5). */
+  lineSpacing?: number | undefined;
+  /** Multi-line: alignment of shorter lines inside the block width. */
+  alignment?: "right" | "center" | "left" | undefined;
 }
 
 /**
@@ -61,7 +65,7 @@ export interface ComposeOptions {
  */
 export async function composeArabicOutlines(options: ComposeOptions): Promise<LetteringItem[]> {
   const phrase = options.phrase.normalize("NFC").trim();
-  if (!phrase || phrase.length > 120) throw new Error("اكتب عبارة من حرف واحد إلى 120 حرفا.");
+  if (!phrase || phrase.length > 240) throw new Error("اكتب نصا من حرف واحد إلى 240 حرفا.");
   if (!Number.isFinite(options.size) || options.size < 10 || options.size > 600) {
     throw new Error("حجم الخط يجب أن يكون بين 10 و600.");
   }
@@ -73,7 +77,7 @@ export async function composeArabicOutlines(options: ComposeOptions): Promise<Le
  * Shape each connected WORD as a unit, never isolated Unicode letters. Whitespace
  * is a natural Arabic joining boundary; separate groups permit word-level moves.
  */
-export function shapeArabicWithFont(font: Font, options: ComposeOptions): LetteringItem[] {
+function shapeLineWithFont(font: Font, options: ComposeOptions): { items: LetteringItem[]; widthPx: number } {
   const phrase = options.phrase.normalize("NFC").trim();
   // Preserve explicit whitespace between words. Collapsing it changes the
   // intended spacing of names, titles and manually balanced calligraphy.
@@ -86,8 +90,8 @@ export function shapeArabicWithFont(font: Font, options: ComposeOptions): Letter
     ? options.alternateFeatures : options.alternateFeature ? [options.alternateFeature] : undefined;
   const runs = tokens.map((token) => {
     if (/^\s+$/u.test(token)) {
-      // Tabs and line breaks are intentionally treated as spacing here:
-      // multi-line artwork needs a separate baseline/layout model.
+      // Tabs stay deliberate spacing inside one line; line breaks are split
+      // by shapeArabicWithFont before a line ever reaches this function.
       const spaceWidth = font.layout(" ").positions.reduce((sum, p) => sum + p.xAdvance, 0) || units * 0.27;
       return { word: "", run: null, width: Array.from(token).reduce(
         (sum, char) => sum + (char === "\t" ? 4 : 1) * spaceWidth, 0),
@@ -139,6 +143,54 @@ export function shapeArabicWithFont(font: Font, options: ComposeOptions): Letter
     rightEdge -= width;
   }
   if (!output.length) throw new Error("لا يحتوي الخط المختار على رسومات لهذه العبارة.");
+  return { items: output, widthPx: totalWidth * s };
+}
+
+/**
+ * Shape Arabic text, one baseline per line. Enter splits lines; every line is
+ * shaped whole in its own context (joins never cross a line break), empty
+ * lines keep their spacing, and each glyph stays an editable vector path in
+ * its word group, tagged with the block id and line index for baseline
+ * guides. Any unsupported character fails the whole insertion, naming its
+ * line — nothing is inserted partially.
+ */
+export function shapeArabicWithFont(font: Font, options: ComposeOptions): LetteringItem[] {
+  const phrase = options.phrase.normalize("NFC").trim();
+  if (!/[\r\n]/.test(phrase)) return shapeLineWithFont(font, { ...options, phrase }).items;
+  const lines = phrase.split(/\r\n|\r|\n/);
+  if (lines.length > 12) throw new Error("النص متعدد الأسطر بحد أقصى 12 سطرا.");
+  const wordCount = lines.reduce((sum, line) =>
+    sum + line.split(/\s+/u).filter(Boolean).length, 0);
+  if (wordCount > 30) throw new Error("اكتب نصا من كلمة واحدة إلى 30 كلمة في كل الأسطر.");
+  const spacing = Math.min(2.5, Math.max(0.8,
+    Number.isFinite(options.lineSpacing) ? options.lineSpacing! : 1.4));
+  const lineStep = options.size * spacing;
+  const shaped = lines.map((line, index) => {
+    if (!line.trim()) return null;
+    try {
+      return shapeLineWithFont(font, { ...options, phrase: line, x: 0, y: 0 });
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "تعذر تشكيل السطر.";
+      throw new Error(`السطر ${index + 1}: ${message}`);
+    }
+  });
+  const blockWidth = Math.max(0, ...shaped.map((entry) => entry?.widthPx ?? 0));
+  const alignment = options.alignment ?? "right";
+  const textBlockId = `block-${crypto.randomUUID()}`;
+  const firstBaseline = options.y - ((lines.length - 1) * lineStep) / 2;
+  const output: LetteringItem[] = [];
+  shaped.forEach((entry, index) => {
+    if (!entry) return;
+    const centerX = alignment === "center" ? options.x
+      : alignment === "left" ? options.x - blockWidth / 2 + entry.widthPx / 2
+      : options.x + blockWidth / 2 - entry.widthPx / 2;
+    const baselineY = firstBaseline + index * lineStep;
+    for (const glyph of entry.items) {
+      output.push({ ...glyph, x: glyph.x + centerX, y: glyph.y + baselineY,
+        textBlockId, lineIndex: index });
+    }
+  });
+  if (!output.length) throw new Error("اكتب نصا من حرف واحد على الأقل.");
   return output;
 }
 

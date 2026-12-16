@@ -1,4 +1,6 @@
 import type { CalligraphyGuideSettings } from "../../calligraphy/harakaAnchoring";
+import type { LetteringItem } from "../../calligraphy/model";
+import { textBlockBaselines } from "../../calligraphy/textBlock";
 
 const GUIDE_ROWS = [
   { id: "upper", label: "حد علوي", key: "upperOffset", color: "#7c93a3" },
@@ -30,6 +32,26 @@ export function CalligraphyGuides({ settings, width }: {
           </g>
         );
       })}
+    </g>
+  );
+}
+
+/** Per-line baselines of multi-line blocks; editor-only, never exported. */
+export function TextBlockGuides({ items }: { items: LetteringItem[] }) {
+  const guides = textBlockBaselines(items);
+  if (!guides.length) return null;
+  return (
+    <g aria-label="خطوط أساس الأسطر" pointerEvents="none">
+      {guides.map((guide) => (
+        <g key={`${guide.textBlockId}:${guide.lineIndex}`}>
+          <line x1={guide.x1} y1={guide.y} x2={guide.x2} y2={guide.y}
+            stroke="#cfa13d" strokeWidth={1} strokeDasharray="6 5" opacity={0.55}
+            vectorEffect="non-scaling-stroke" />
+          <text x={guide.x2 + 4} y={guide.y - 4} fontSize="11" fill="#cfa13d" opacity={0.8}>
+            {`سطر ${guide.lineIndex + 1}`}
+          </text>
+        </g>
+      ))}
     </g>
   );
 }

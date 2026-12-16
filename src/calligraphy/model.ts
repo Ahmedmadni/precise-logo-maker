@@ -87,6 +87,10 @@ export interface LetteringItem {
   unitsPerEm?: number;
   /** One word/run can have several independently editable outlined glyphs. */
   groupId?: string | undefined;
+  /** Multi-line text block this glyph was composed in (P14); older projects omit it. */
+  textBlockId?: string | undefined;
+  /** Zero-based line inside the text block; empty lines consume an index too. */
+  lineIndex?: number | undefined;
   sourceText?: string;
   /** OpenType variant tag used when this word was shaped (if the font supports it). */
   alternateFeature?: string | undefined;

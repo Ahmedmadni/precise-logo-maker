@@ -121,3 +121,72 @@ describe("authentic OpenType word variant combinations", () => {
     expect(single[0]?.alternateFeature).toBe(permitted[0]);
   });
 });
+
+describe("multi-line Arabic composition (P14)", () => {
+  it("shapes two RTL lines on separate baselines, each word its own group", () => {
+    const glyphs = shapeArabicWithFont(font, { ...opts, phrase: "بسم الله\nالرحمن الرحيم" });
+    expect(new Set(glyphs.map((g) => g.textBlockId)).size).toBe(1);
+    expect(new Set(glyphs.map((g) => g.lineIndex))).toEqual(new Set([0, 1]));
+    expect(new Set(glyphs.map((g) => g.groupId)).size).toBe(4);
+    const line = (index: number) => glyphs.filter((g) => g.lineIndex === index);
+    const baseline = (index: number) => Math.min(...line(index).map((g) => g.y));
+    expect(baseline(1)).toBeGreaterThan(baseline(0));
+    // First word of each line stays rightmost within that line.
+    for (const index of [0, 1]) {
+      const words = [...new Set(line(index).map((g) => g.sourceText))];
+      const right = (word: string) =>
+        Math.max(...line(index).filter((g) => g.sourceText === word).map((g) => g.x));
+      expect(right(words[0]!)).toBeGreaterThan(right(words[1]!));
+    }
+    expect(glyphs.every((g) => g.kind === "outline" && g.pathData)).toBe(true);
+  });
+
+  it("honors adjustable line spacing and empty lines keep their spacing", () => {
+    const tight = shapeArabicWithFont(font, { ...opts, phrase: "سلام\nنور", lineSpacing: 1 });
+    const wide = shapeArabicWithFont(font, { ...opts, phrase: "سلام\nنور", lineSpacing: 2 });
+    const gap = (glyphs: typeof tight) =>
+      Math.min(...glyphs.filter((g) => g.lineIndex === 1).map((g) => g.y)) -
+      Math.min(...glyphs.filter((g) => g.lineIndex === 0).map((g) => g.y));
+    expect(gap(tight)).toBeCloseTo(opts.size, 0);
+    expect(gap(wide)).toBeCloseTo(opts.size * 2, 0);
+    const blank = shapeArabicWithFont(font, { ...opts, phrase: "سلام\n\nنور", lineSpacing: 1 });
+    expect(new Set(blank.map((g) => g.lineIndex))).toEqual(new Set([0, 2]));
+    const blankGap = Math.min(...blank.filter((g) => g.lineIndex === 2).map((g) => g.y)) -
+      Math.min(...blank.filter((g) => g.lineIndex === 0).map((g) => g.y));
+    expect(blankGap).toBeCloseTo(opts.size * 2, 0);
+  });
+
+  it("aligns shorter lines right, center and left inside the block width", () => {
+    const phrase = "بسم الله الرحمن\nنور";
+    const short = (alignment: "right" | "center" | "left") => {
+      const glyphs = shapeArabicWithFont(font, { ...opts, phrase, alignment });
+      const line = glyphs.filter((g) => g.lineIndex === 1);
+      const long = glyphs.filter((g) => g.lineIndex === 0);
+      return {
+        shortRight: Math.max(...line.map((g) => g.x)),
+        shortLeft: Math.min(...line.map((g) => g.x)),
+        longRight: Math.max(...long.map((g) => g.x)),
+        longLeft: Math.min(...long.map((g) => g.x)),
+      };
+    };
+    const right = short("right"), center = short("center"), left = short("left");
+    expect(right.shortRight).toBeGreaterThan(center.shortRight);
+    expect(center.shortRight).toBeGreaterThan(left.shortRight);
+    expect(left.shortLeft).toBeLessThan(center.shortLeft);
+    expect(center.shortLeft).toBeLessThan(right.shortLeft);
+  });
+
+  it("fails the whole block naming the line with an unsupported character", () => {
+    expect(() => shapeArabicWithFont(font, { ...opts, phrase: "سلام\nنور\u4e2d" }))
+      .toThrow(/السطر 2:.*لا يدعمه الخط/);
+  });
+
+  it("derives editorial baseline guides per line from the glyphs", async () => {
+    const { textBlockBaselines } = await import("../textBlock");
+    const glyphs = shapeArabicWithFont(font, { ...opts, phrase: "سلام\nنور", lineSpacing: 1.5 });
+    const guides = textBlockBaselines(glyphs);
+    expect(guides).toHaveLength(2);
+    expect(guides[1]!.y - guides[0]!.y).toBeCloseTo(opts.size * 1.5, 0);
+    expect(textBlockBaselines(shapeArabicWithFont(font, opts))).toEqual([]);
+  });
+});

@@ -56,7 +56,7 @@ import { RibbonEditHandles } from "./RibbonEditHandles";
 import { RibbonChainCrossingOverlay } from "./RibbonChainCrossingOverlay";
 import { ribbonHandleDragPatch, ribbonHandleGeometry, type RibbonHandleId } from "../../calligraphy/ribbonHandles";
 import { moveOutlineContour, positionJoinAnchor, type JoinSide } from "../../calligraphy/contourComposer";
-import { CalligraphyGuides } from "./CalligraphyGuides";
+import { CalligraphyGuides, TextBlockGuides } from "./CalligraphyGuides";
 import { ThuluthGuides } from "./ThuluthGuides";
 import { sanitizeThuluthSettings } from "../../calligraphy/thuluth";
 import { DiwaniGuides } from "./DiwaniGuides";
@@ -1759,6 +1759,8 @@ export function StudioCanvas() {
               .map((g) => <GridLayer key={g.id} grid={g} />)}
           {/* Calligraphy baselines stay in the editor, never in exported SVG. */}
           <CalligraphyGuides settings={doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)} width={doc.artboard.width} />
+          {(doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)).visible &&
+            <TextBlockGuides items={doc.lettering ?? []} />}
           <ThuluthGuides settings={sanitizeThuluthSettings(doc.thuluth)} baselineY={(doc.calligraphyGuides ?? defaultCalligraphyGuides(doc.artboard.height)).baselineY} width={doc.artboard.width} height={doc.artboard.height} />
           <DiwaniGuides settings={sanitizeDiwaniSettings(doc.diwani)} width={doc.artboard.width} height={doc.artboard.height} />
           <KuficGuides settings={sanitizeKuficSettings(doc.kufic)} width={doc.artboard.width} height={doc.artboard.height} />
