@@ -302,8 +302,9 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   web/mobile checkbox, selection-aware artwork check and PDF), project
   name embedded as SVG `<title>` and PDF title, and export filenames
   derived from the project name (Arabic kept). Explicitly deferred, not
-  claimed: vector (non-raster) PDF paths, crop-to-content bounds,
-  CMYK/print colour management, and real-device verification.
+  claimed at the time: vector (non-raster) PDF paths (implemented
+  later, see below), crop-to-content bounds, CMYK/print colour
+  management, and real-device verification.
 - P17 (AI assistance — gap review): implemented on
   `feat/composition-assistant`. Audit found already sound and kept: the
   website-only server "AI construction" dialog (brand brief to grids,
@@ -372,6 +373,20 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   verification, licensed Thuluth/Diwani/Kufic fonts, vector PDF, and
   any external publishing — those need Ahmed's device, fonts, or
   publishing decision.
+- Vector PDF (post-P20, Ahmed's choice): implemented on
+  `feat/vector-pdf`. PDFs are now written as real path operators
+  (m/l/c/h, f/f*/B/B*/S, RGB rg/RG, ExtGState transparency, P08 gaps as
+  luminosity soft masks, P09 bands as filled geometry) from the same
+  artwork geometry as SVG export, with selection-only export, project
+  title and artboard-proportioned pages. A shared web/mobile checkbox
+  keeps the legacy high-resolution raster PDF available; documents with
+  live text (no outline geometry) fall back to that raster writer and
+  the UI says so in Arabic instead of silently dropping text. Covered
+  by `src/objects/pdfVector.test.ts` and `src/objects/pdf.test.ts`
+  (no image XObject for pure-vector designs, mask/opacity structure,
+  selection, fallback). Explicitly not claimed: CMYK/print colour
+  management, embedded-font live text in PDF, crop-to-content bounds,
+  and real-device verification.
 
 ## P2 — Authentic composition tools
 

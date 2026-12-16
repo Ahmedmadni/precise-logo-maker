@@ -30,6 +30,9 @@ export interface ExportOptions {
   background: boolean;
   /** P16: export only these objects/lettering items when present. */
   selection?: { objectIds: readonly string[]; letteringIds: readonly string[] };
+  /** PDF only: vector paths by default; "raster" forces the legacy
+   * high-resolution image PDF. Live text always uses the raster fallback. */
+  pdfMode?: "vector" | "raster";
 }
 
 /** P16: export filename from the project name, keeping Arabic names. */
