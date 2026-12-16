@@ -4,7 +4,7 @@ import {
   ImagePlus, Languages, Maximize2, Redo2, RotateCcw, Save, Settings2,
   Undo2, Moon, Sun, X,
 } from "lucide-react";
-import { downloadSvg, downloadPng, pngDimensions, hasExportLiveText, hasExportArtwork } from "../objects/export";
+import { downloadSvg, downloadPng, pngDimensions, hasExportLiveText, hasExportArtwork, exportFilename } from "../objects/export";
 import { downloadProject, describeProjectError, serializeProject } from "../objects/project";
 import { recordRecent } from "../objects/projectLibrary";
 import { readReferenceImage } from "../objects/reference";
@@ -48,6 +48,13 @@ export function StudioHeaderOffline({
   const setLang = useLangStore((s) => s.setLang);
   const [menu, setMenu] = useState<Menu>(null);
   const [transparent, setTransparent] = useState(true);
+  const [selectionOnly, setSelectionOnly] = useState(false);
+  const selection = useStudio((s) => s.selection);
+  const selectedLetteringId = useStudio((s) => s.selectedLetteringId);
+  const glyphMultiIds = useStudio((s) => s.glyphMultiIds);
+  const exportSelection = selectionOnly && (selection.length > 0 || selectedLetteringId || glyphMultiIds.length > 0)
+    ? { objectIds: selection, letteringIds: [...glyphMultiIds, ...(selectedLetteringId ? [selectedLetteringId] : [])] }
+    : undefined;
   const [pngSize, setPngSize] = useState(2048);
   const selectedPngDimensions=pngDimensions(doc.artboard,pngSize);
   const [busy, setBusy] = useState(false);
@@ -106,12 +113,12 @@ export function StudioHeaderOffline({
     try {
       const state=useStudio.getState();state.commitLetteringPreview();
       const snapshot=useStudio.getState().doc;
-      if(!hasExportArtwork(snapshot))throw new Error("No visible artwork");
-      const filename = transparent ? "logo-" + pngSize + "-transparent.png" : "logo-" + pngSize + ".png";
+      if(!hasExportArtwork(snapshot, exportSelection))throw new Error("No visible artwork");
+      const filename = exportFilename(snapshot, "png", transparent ? `logo-${pngSize}-transparent` : `logo-${pngSize}`);
       if (nativeFiles) {
-        if (await exportAndroidPng(snapshot, pngSize, filename, { background: !transparent })) close();
+        if (await exportAndroidPng(snapshot, pngSize, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) })) close();
       } else {
-        await downloadPng(snapshot, pngSize, filename, { background: !transparent });
+        await downloadPng(snapshot, pngSize, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) });
         close();
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("تعذر تصدير PNG", "PNG export failed")); }
@@ -123,12 +130,12 @@ export function StudioHeaderOffline({
     try {
       useStudio.getState().commitLetteringPreview();
       const snapshot=useStudio.getState().doc;
-      if(!hasExportArtwork(snapshot))throw new Error("No visible artwork");
-      const filename = transparent ? "logo-transparent.svg" : "logo.svg";
+      if(!hasExportArtwork(snapshot, exportSelection))throw new Error("No visible artwork");
+      const filename = exportFilename(snapshot, "svg", transparent ? "logo-transparent" : "logo");
       if (nativeFiles) {
-        if (await exportAndroidSvg(snapshot, filename, { background: !transparent })) close();
+        if (await exportAndroidSvg(snapshot, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) })) close();
       } else {
-        downloadSvg(snapshot, filename, { background: !transparent });
+        downloadSvg(snapshot, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) });
         close();
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("تعذر تصدير SVG", "SVG export failed")); }
@@ -265,6 +272,13 @@ export function StudioHeaderOffline({
                 className="h-4 w-4 accent-[var(--color-primary)]" />
               {tr("خلفية شفافة", "Transparent background")}
             </label>
+            {(selection.length > 0 || selectedLetteringId || glyphMultiIds.length > 0) && (
+              <label className="flex min-h-11 items-center gap-3 rounded-lg border border-border bg-background px-3 text-xs">
+                <input type="checkbox" checked={selectionOnly} onChange={(e) => setSelectionOnly(e.target.checked)}
+                  className="h-4 w-4 accent-[var(--color-primary)]" />
+                {tr("تصدير التحديد فقط", "Export selection only")}
+              </label>
+            )}
             <button type="button" disabled={!hasExportArtwork(doc) || busy} onClick={() => void exportVector()}
               className="flex min-h-14 w-full items-center justify-between rounded-xl border border-primary/50 bg-primary/10 px-4 text-sm font-semibold disabled:opacity-40">
               <span>SVG <span className="block text-[11px] font-normal text-muted-foreground">{tr("فيكتور قابل للتكبير دون فقد دقة", "Scalable vector artwork")}</span></span>

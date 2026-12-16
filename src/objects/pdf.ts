@@ -16,11 +16,11 @@ export function pdfLayout(artboard: DocumentState["artboard"]) {
 /** Uses the same artwork-only rasterizer as PNG, including Arabic outline paths. */
 export async function renderPdf(doc: DocumentState, options: ExportOptions = { background: true }): Promise<Blob> {
   const layout = pdfLayout(doc.artboard);
-  if (!hasExportArtwork(doc)) throw new Error("No visible artwork");
+  if (!hasExportArtwork(doc, options.selection)) throw new Error("No visible artwork");
   const { PDFDocument } = await import("pdf-lib");
   const png = await renderPng(doc, layout.rasterWidth, options);
   const pdf = await PDFDocument.create();
-  pdf.setTitle("Logo Studio — Logo");
+  pdf.setTitle(doc.name ? `${doc.name} — Logo Studio` : "Logo Studio — Logo");
   pdf.setCreator("Logo Grid Studio");
   const image = await pdf.embedPng(await png.arrayBuffer());
   const page = pdf.addPage([layout.width, layout.height]);

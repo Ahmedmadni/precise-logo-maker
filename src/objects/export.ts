@@ -28,7 +28,19 @@ const objectToSvg = (o: VectorObject): string => {
 export interface ExportOptions {
   /** Include the artboard background rectangle. */
   background: boolean;
+  /** P16: export only these objects/lettering items when present. */
+  selection?: { objectIds: readonly string[]; letteringIds: readonly string[] };
 }
+
+/** P16: export filename from the project name, keeping Arabic names. */
+export const exportFilename = (doc: DocumentState, extension: string, fallback = "logo"): string => {
+  const base = (doc.name ?? "")
+    .replace(/\s+/g, " ").trim().slice(0, 80)
+    .replace(/[\\/:*?"<>|]/g, "-")
+    .split("").filter((ch) => ch.charCodeAt(0) >= 32).join("")
+    .replace(/^\.+/, "").trim();
+  return `${base || fallback}.${extension}`;
+};
 
 export const MAX_PNG_EDGE=4096;
 export const MAX_PNG_PIXELS=4096*4096;
@@ -41,7 +53,11 @@ export function pngDimensions(artboard:Pick<Artboard,"width"|"height">,size:numb
 export const hasExportLiveText=(doc:DocumentState):boolean=>(doc.lettering??[]).some(i=>!i.hidden&&i.kind==="text"&&typeof i.text==="string"&&!!i.text.trim());
 
 /** Count visible export candidates; editor-only construction guides are excluded. */
-export const hasExportArtwork=(doc:DocumentState):boolean=>doc.objects.some(o=>o.visible&&!o.guide&&(o.style.opacity??1)>0)||(doc.lettering??[]).some(i=>!i.hidden&&(i.kind!=="text"||typeof i.text==="string"&&!!i.text.trim()));
+export const hasExportArtwork=(doc:DocumentState,selection?:ExportOptions["selection"]):boolean=>{
+  const objects=selection?doc.objects.filter(o=>selection.objectIds.includes(o.id)):doc.objects;
+  const lettering=selection?(doc.lettering??[]).filter(i=>selection.letteringIds.includes(i.id)):(doc.lettering??[]);
+  return objects.some(o=>o.visible&&!o.guide&&(o.style.opacity??1)>0)||lettering.some(i=>!i.hidden&&(i.kind!=="text"||typeof i.text==="string"&&!!i.text.trim()));
+};
 
 export const buildSvgDocument = (
   doc: DocumentState,
@@ -52,10 +68,12 @@ export const buildSvgDocument = (
   if(![a.width,a.height].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0))throw new Error("Invalid artboard dimensions");
   if(rasterSize&&(![rasterSize.width,rasterSize.height].every(n=>Number.isInteger(n)&&n>0&&n<=MAX_PNG_EDGE)||rasterSize.width*rasterSize.height>MAX_PNG_PIXELS))throw new Error("Invalid raster viewport");
   const body = doc.objects
-    .filter((o) => o.visible && !o.guide)
+    .filter((o) => o.visible && !o.guide && (!options.selection || options.selection.objectIds.includes(o.id)))
     .map(objectToSvg)
     .join("\n");
-  const letteringItems = doc.lettering ?? [];
+  const letteringItems = options.selection
+    ? (doc.lettering ?? []).filter((item) => options.selection!.letteringIds.includes(item.id))
+    : doc.lettering ?? [];
   // Place calligraphic joins behind glyph outlines so the joined endpoints
   // stay optically clean, independently of the layer insertion order.
   const orderedLettering = [
@@ -68,7 +86,7 @@ export const buildSvgDocument = (
       ? `<g mask="url(#${overlapGapMaskId(item)})">\n${bands}\n</g>` : bands;
     return [maskedBands, letteringSvg(item, letteringItems)].filter(Boolean).join("\n");
   }).filter(Boolean).join("\n");
-  const hasLiveCustomText = (doc.lettering ?? []).some((item) => !item.hidden && item.kind === "text" && item.font === "Custom Thuluth");
+  const hasLiveCustomText = letteringItems.some((item) => !item.hidden && item.kind === "text" && item.font === "Custom Thuluth");
   const embeddedFont = hasLiveCustomText && doc.customThuluthFont && /^data:(?:font\/(?:ttf|otf|woff|woff2|sfnt)|application\/(?:octet-stream|x-font-ttf|font-woff));base64,[A-Za-z0-9+/=]+$/.test(doc.customThuluthFont)
     ? `  <defs><style>@font-face { font-family: "Custom Thuluth"; src: url("${doc.customThuluthFont}"); }</style></defs>\n`
     : "";
@@ -77,7 +95,7 @@ export const buildSvgDocument = (
     : "";
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${rasterSize?.width??a.width}" height="${rasterSize?.height??a.height}" viewBox="0 0 ${a.width} ${a.height}">`,
-    embeddedFont + bg + [body, lettering].filter(Boolean).join("\n"),
+    (doc.name ? `  <title>${xmlEscape(doc.name)}</title>\n` : "") + embeddedFont + bg + [body, lettering].filter(Boolean).join("\n"),
     "</svg>",
     "",
   ].join("\n");

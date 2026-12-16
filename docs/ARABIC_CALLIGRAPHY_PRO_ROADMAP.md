@@ -292,7 +292,19 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   `src/objects/projectLibrary.test.ts`. Explicitly deferred, not claimed:
   cloud sync/multi-device library, version diff/branching, autosave
   history timeline beyond manual snapshots, and real-device verification.
-- Next: P16 — professional export (SVG/PNG/PDF) gap review.
+- P16 (professional export — gap review, first slice): implemented on
+  `feat/professional-export-gaps`. Audit found already sound and kept:
+  true-vector SVG with counters/even-odd, transparent gaps and outline
+  bands, guides/handles excluded, embedded custom font for live text,
+  transparent PNG up to 4096px per edge from the same SVG, PDF from the
+  shared artwork rasterizer with page fitting, Android SAF delivery.
+  Gaps implemented: export-selection-only (objects + lettering, shared
+  web/mobile checkbox, selection-aware artwork check and PDF), project
+  name embedded as SVG `<title>` and PDF title, and export filenames
+  derived from the project name (Arabic kept). Explicitly deferred, not
+  claimed: vector (non-raster) PDF paths, crop-to-content bounds,
+  CMYK/print colour management, and real-device verification.
+- Next: P17 — AI assistance gap review.
 
 ## P2 — Authentic composition tools
 

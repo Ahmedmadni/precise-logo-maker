@@ -109,3 +109,33 @@ describe("SVG coordinate precision",()=>{
     for(const geometry of [circle,arc,path]) expect(geometryToPathData(geometry)).toBe(geometryToExportPathData(geometry));
   });
 });
+
+describe("P16 professional export gaps",()=>{
+  const object=(id:string,name:string):DocumentState["objects"][number]=>({
+    id,name,type:"path",
+    geometry:{kind:"path",points:[{x:0,y:0},{x:10,y:0},{x:10,y:10}],closed:true},
+    transform:{x:0,y:0,rotation:0,scaleX:1,scaleY:1},
+    style:{stroke:"#000",strokeWidth:1,fill:"#abc"},
+    layerId:"layer",visible:true,locked:false,
+  });
+  it("exports only the selected objects and lettering",()=>{
+    const item={id:"g1",kind:"text" as const,x:0,y:0,size:40,rotation:0,color:"#000",text:"أ"};
+    const item2={...item,id:"g2",text:"ب"};
+    const full={...doc,objects:[object("o1","أول"),object("o2","ثان")],lettering:[item,item2]};
+    const svg=buildSvgDocument(full,{background:false,selection:{objectIds:["o2"],letteringIds:["g1"]}});
+    expect(svg).toContain('data-name="ثان"');
+    expect(svg).not.toContain('data-name="أول"');
+    expect(svg).toContain(">أ</text>");
+    expect(svg).not.toContain(">ب</text>");
+    expect(hasExportArtwork(full,{objectIds:[],letteringIds:[]})).toBe(false);
+    expect(hasExportArtwork(full,{objectIds:["o1"],letteringIds:[]})).toBe(true);
+  });
+  it("embeds the project name as SVG title and export filename", async ()=>{
+    const {exportFilename}=await import("./export");
+    const named={...doc,name:"شعار <الأسطول>"};
+    expect(buildSvgDocument(named,{background:false})).toContain("<title>شعار &lt;الأسطول&gt;</title>");
+    expect(exportFilename({...doc,name:"شعار الأسطول"},"svg")).toBe("شعار الأسطول.svg");
+    expect(exportFilename(doc,"png","logo-2048")).toBe("logo-2048.png");
+    expect(exportFilename({...doc,name:"a/b"},"pdf")).toBe("a-b.pdf");
+  });
+});
