@@ -4,7 +4,8 @@ import { hasExportArtwork, renderPng, type ExportOptions } from "./export";
 /** Fit one artboard onto a PDF page without distortion or unsafe raster sizes. */
 export function pdfLayout(artboard: DocumentState["artboard"]) {
   const { width, height } = artboard;
-  if (![width, height].every(n => Number.isFinite(n) && n > 0)) throw new Error("Invalid artboard dimensions");
+  if (![width, height].every((n) => Number.isFinite(n) && n > 0))
+    throw new Error("Invalid artboard dimensions");
   const longest = Math.max(width, height);
   return {
     width: 720 * (width / longest),
@@ -13,10 +14,41 @@ export function pdfLayout(artboard: DocumentState["artboard"]) {
   };
 }
 
-/** Uses the same artwork-only rasterizer as PNG, including Arabic outline paths. */
-export async function renderPdf(doc: DocumentState, options: ExportOptions = { background: true }): Promise<Blob> {
+export type PdfExportMode = "vector" | "raster" | "raster-live-text";
+
+/** Which PDF writer a document will use, so the UI can say so honestly:
+ * vector paths by default, raster only when forced or when live text
+ * (which has no outline geometry) is part of the export. */
+export function pdfExportMode(
+  doc: DocumentState,
+  options: ExportOptions = { background: true },
+): PdfExportMode {
+  if (options.pdfMode === "raster") return "raster";
+  const items = options.selection
+    ? (doc.lettering ?? []).filter((item) => options.selection!.letteringIds.includes(item.id))
+    : (doc.lettering ?? []);
+  const liveText = items.some(
+    (item) =>
+      !item.hidden && item.kind === "text" && typeof item.text === "string" && !!item.text.trim(),
+  );
+  return liveText ? "raster-live-text" : "vector";
+}
+
+/**
+ * Vector PDF by default: real path operators for objects, outlined
+ * glyphs, bands and transparent gaps. Documents with live text (or an
+ * explicit raster choice) keep the shared artwork-only rasterizer.
+ */
+export async function renderPdf(
+  doc: DocumentState,
+  options: ExportOptions = { background: true },
+): Promise<Blob> {
   const layout = pdfLayout(doc.artboard);
   if (!hasExportArtwork(doc, options.selection)) throw new Error("No visible artwork");
+  if (pdfExportMode(doc, options) === "vector") {
+    const { renderVectorPdf } = await import("./pdfVector");
+    return renderVectorPdf(doc, options, layout);
+  }
   const { PDFDocument } = await import("pdf-lib");
   const png = await renderPng(doc, layout.rasterWidth, options);
   const pdf = await PDFDocument.create();

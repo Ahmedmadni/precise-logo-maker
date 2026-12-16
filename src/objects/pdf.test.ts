@@ -23,15 +23,25 @@ describe("PDF logo export", () => {
     expect(() => pdfLayout({ ...doc.artboard, width: 0 })).toThrow();
     expect(() => pdfLayout({ ...doc.artboard, height: Infinity })).toThrow();
   });
-  it("produces a readable one-page PDF using the shared artwork renderer and background choice", async () => {
+  it("produces a readable one-page raster PDF when raster mode is chosen", async () => {
     const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII="), c => c.charCodeAt(0));
     vi.mocked(renderPng).mockResolvedValue(new Blob([png], { type: "image/png" }));
-    const blob = await renderPdf(doc, { background: false });
+    const blob = await renderPdf(doc, { background: false, pdfMode: "raster" });
     expect(blob.type).toBe("application/pdf");
-    expect(renderPng).toHaveBeenLastCalledWith(doc, 4096, { background: false });
+    expect(renderPng).toHaveBeenLastCalledWith(doc, 4096, { background: false, pdfMode: "raster" });
     const pdf = await PDFDocument.load(await blob.arrayBuffer());
     expect(pdf.getPageCount()).toBe(1);
     expect(pdf.getPage(0).getSize()).toEqual({ width: 720, height: 360 });
+  });
+  it("defaults to vector paths without rasterising", async () => {
+    vi.mocked(renderPng).mockClear();
+    const blob = await renderPdf({ ...doc, name: "شعار" }, { background: false });
+    expect(renderPng).not.toHaveBeenCalled();
+    const pdf = await PDFDocument.load(await blob.arrayBuffer());
+    expect(pdf.getPageCount()).toBe(1);
+    expect(pdf.getTitle()).toContain("شعار");
+    const raw = new TextDecoder("latin1").decode(await blob.arrayBuffer());
+    expect(raw).not.toContain("/Subtype /Image");
   });
   it("does not export an empty, hidden or guide-only drawing", async () => {
     await expect(renderPdf({ ...doc, objects: [] })).rejects.toThrow("No visible artwork");

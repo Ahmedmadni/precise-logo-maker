@@ -3,7 +3,7 @@ import { Download, FileText, Share2 } from "lucide-react";
 import { useStudio } from "../../store/studioStore";
 import { hasExportArtwork } from "../../objects/export";
 import { serializeProject } from "../../objects/project";
-import { renderPdf } from "../../objects/pdf";
+import { pdfExportMode, renderPdf, type PdfExportMode } from "../../objects/pdf";
 import { canShareFile, downloadFile, shareFile } from "../../objects/fileDelivery";
 
 interface Props {
@@ -16,10 +16,11 @@ interface Props {
 export function LogoShareExports({ lang, background, disabled, nativeSave }: Props) {
   const doc = useStudio(s => s.doc);
   const [busy, setBusy] = useState(false);
-  const [prepared, setPrepared] = useState<{ file: File; doc: typeof doc; background: boolean } | null>(null);
+  const [vectorPdf, setVectorPdf] = useState(true);
+  const [prepared, setPrepared] = useState<{ file: File; doc: typeof doc; background: boolean; vectorPdf: boolean; mode: PdfExportMode } | null>(null);
   const [error, setError] = useState("");
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
-  const pdf = prepared?.doc === doc && prepared.background === background ? prepared.file : null;
+  const pdf = prepared?.doc === doc && prepared.background === background && prepared.vectorPdf === vectorPdf ? prepared.file : null;
   const button = "flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-border px-3 py-2 text-start text-sm font-semibold hover:bg-accent disabled:opacity-40";
 
   const preparePdf = async () => {
@@ -28,8 +29,9 @@ export function LogoShareExports({ lang, background, disabled, nativeSave }: Pro
     try {
       useStudio.getState().commitLetteringPreview();
       const snapshot = useStudio.getState().doc;
-      const blob = await renderPdf(snapshot, { background });
-      setPrepared({ file: new File([blob], "logo.pdf", { type: "application/pdf" }), doc: snapshot, background });
+      const options = { background, pdfMode: vectorPdf ? "vector" as const : "raster" as const };
+      const blob = await renderPdf(snapshot, options);
+      setPrepared({ file: new File([blob], "logo.pdf", { type: "application/pdf" }), doc: snapshot, background, vectorPdf, mode: pdfExportMode(snapshot, options) });
     } catch { setError(tr("تعذر تجهيز PDF. جرّب تصدير SVG أو تحويل النص إلى مسارات.", "PDF preparation failed. Try SVG or convert text to outlines.")); }
     finally { setBusy(false); }
   };
@@ -55,13 +57,20 @@ export function LogoShareExports({ lang, background, disabled, nativeSave }: Pro
   const supportsProjectShare = !nativeSave && canShareFile(new File([""], "design.logo", { type: "application/json" }));
 
   return <section className="space-y-2 border-t border-border pt-3" aria-label={tr("مشاركة الشعار", "Share logo")}>
+    <label className="flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-semibold">
+      <input type="checkbox" checked={vectorPdf} onChange={(e) => setVectorPdf(e.target.checked)} />
+      <span>{tr("PDF فيكتور (مسارات)", "Vector PDF (paths)")}
+        <span className="block text-[11px] font-normal text-muted-foreground">{tr("مسارات حقيقية قابلة للتكبير دون فقدان جودة؛ النص الحي يحوّل الملف لصورة عالية الدقة", "Real paths that scale without quality loss; live text falls back to a high-resolution image")}</span></span>
+    </label>
     <button type="button" className={button} disabled={disabled || busy || !hasExportArtwork(doc)} onClick={() => void preparePdf()}>
       <span>{busy && !pdf ? tr("جار تجهيز الملف…", "Preparing file…") : tr("تجهيز PDF", "Prepare PDF")}
-        <span className="block text-[11px] font-normal text-muted-foreground">{tr("صورة عالية الدقة داخل صفحة بأبعاد الشعار", "High-resolution image on an artboard-sized page")}</span></span>
+        <span className="block text-[11px] font-normal text-muted-foreground">{vectorPdf ? tr("مسارات فيكتور داخل صفحة بأبعاد الشعار", "Vector paths on an artboard-sized page") : tr("صورة عالية الدقة داخل صفحة بأبعاد الشعار", "High-resolution image on an artboard-sized page")}</span></span>
       <FileText className="h-5 w-5 shrink-0" />
     </button>
     {pdf && <div className="space-y-2 rounded-xl bg-muted p-2">
-      <p className="text-xs" role="status">{tr("PDF جاهز للحفظ أو المشاركة", "PDF ready to save or share")}</p>
+      <p className="text-xs" role="status">{prepared?.mode === "raster-live-text"
+        ? tr("PDF جاهز كصورة عالية الدقة لأن التصميم يحتوي نصًا حيًا؛ حوّل النص إلى مسارات لتصدير فيكتور", "PDF ready as a high-resolution image because the design has live text; convert text to outlines for vector export")
+        : tr("PDF جاهز للحفظ أو المشاركة", "PDF ready to save or share")}</p>
       <button type="button" className={button} disabled={disabled || busy} onClick={() => void deliver(pdf, false)}>{tr("حفظ PDF", "Save PDF")}<Download className="h-4 w-4" /></button>
       {!nativeSave && canShareFile(pdf) && <button type="button" className={button} disabled={disabled || busy} onClick={() => void deliver(pdf, true)}>{tr("مشاركة PDF", "Share PDF")}<Share2 className="h-4 w-4" /></button>}
     </div>}
