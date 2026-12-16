@@ -13,6 +13,9 @@ import {
 } from "../calligraphy/model";
 import { outlineBandGeometries } from "../calligraphy/multipleOutlines";
 import { buildRibbonPath } from "../calligraphy/ribbonJoin";
+import { linearGradientEndpoints, normalizeFillGradient, type FillGradient } from "../core/gradient";
+import { precisePathBounds } from "../calligraphy/morph";
+import { geometryBounds } from "../core/geometry/math";
 
 /**
  * Vector PDF export: the same artwork geometry that feeds the SVG export
@@ -333,6 +336,18 @@ export function svgPathToPdfOps(d: string): string {
   return ops.join("\n");
 }
 
+/** Real PDF axial/radial shading (sh operator) for a fill gradient.
+ * Coordinates are in unit space; the content stream clips to the path,
+ * then maps unit space onto the path bounds before painting. */
+export interface ShadingSpec {
+  name: string;
+  type: "linear" | "radial";
+  angle: number;
+  /** RGB stops, or gray stops when `gray` (alpha mask). */
+  stops: { offset: number; values: number[] }[];
+  gray?: boolean;
+}
+
 interface ExtGStateSpec {
   name: string;
   fillAlpha?: number;
@@ -341,11 +356,14 @@ interface ExtGStateSpec {
    * page transform in effect when gs is invoked maps it to the page. */
   maskContent?: string;
   maskBBox?: [number, number, number, number];
+  /** Shadings referenced by the mask form content. */
+  maskShadings?: ShadingSpec[];
 }
 
 export interface VectorPdfContent {
   content: string;
   extGStates: ExtGStateSpec[];
+  shadings: ShadingSpec[];
   /** Live text items were present; caller must use the raster fallback. */
   hasLiveText: boolean;
 }
@@ -386,6 +404,11 @@ interface PaintSpec {
   fillRule?: "evenodd" | "nonzero";
   /** Extra group opacity multiplied into both alphas. */
   opacity?: number | undefined;
+  /** Gradient fill painted as PDF shading clipped to the path; bounds
+   * are in the same local space as the path operators. */
+  gradient?: { gradient: FillGradient; bounds: { x: number; y: number; width: number; height: number } } | undefined;
+  /** Extra alpha multiplied into gradient stop opacity. */
+  gradientAlpha?: number | undefined;
 }
 
 /**
@@ -405,7 +428,14 @@ export function buildVectorPdfContent(
     cm(scale, 0, 0, -scale, -viewport.x * scale, page.height + viewport.y * scale),
   ];
   const extGStates: ExtGStateSpec[] = [];
+  const shadings: ShadingSpec[] = [];
   let gsCounter = 0;
+  let shadingCounter = 0;
+  const registerShading = (spec: Omit<ShadingSpec, "name">, into?: ShadingSpec[]): string => {
+    const name = `Sh${shadingCounter++}`;
+    (into ?? shadings).push({ name, ...spec });
+    return name;
+  };
   const registerGs = (spec: Omit<ExtGStateSpec, "name">): string => {
     const name = `GS${gsCounter++}`;
     extGStates.push({ name, ...spec });
@@ -414,6 +444,51 @@ export function buildVectorPdfContent(
 
   const paint = (pathOps: string, spec: PaintSpec) => {
     if (!pathOps) return;
+    if (spec.gradient && spec.gradient.bounds.width > 0 && spec.gradient.bounds.height > 0) {
+      const { gradient, bounds } = spec.gradient;
+      const group = opacity01(spec.opacity) * opacity01(spec.gradientAlpha);
+      const rgb = (hex: string): number[] => {
+        const c = parsePdfColor(hex);
+        return c ? [c.r, c.g, c.b] : [0, 0, 0];
+      };
+      const shadingName = registerShading({
+        type: gradient.type,
+        angle: gradient.angle,
+        stops: gradient.stops.map((st) => ({ offset: st.offset, values: rgb(st.color) })),
+      });
+      out.push("q");
+      // Stop opacity below 1 becomes a luminosity soft mask painted with
+      // a gray shading of the same geometry, so alpha is not flattened.
+      if (gradient.stops.some((st) => st.opacity * group < 1)) {
+        const maskShadings: ShadingSpec[] = [];
+        const grayName = registerShading({
+          type: gradient.type,
+          angle: gradient.angle,
+          gray: true,
+          stops: gradient.stops.map((st) => ({
+            offset: st.offset,
+            values: [Math.min(1, Math.max(0, st.opacity * group))],
+          })),
+        }, maskShadings);
+        const maskContent = [
+          "q", pathOps, spec.fillRule === "evenodd" ? "W* n" : "W n",
+          cm(bounds.width, 0, 0, bounds.height, bounds.x, bounds.y),
+          `/${grayName} sh`, "Q",
+        ].join("\n");
+        const gsName = registerGs({
+          maskContent,
+          maskBBox: [bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height],
+          maskShadings,
+        });
+        out.push(`/${gsName} gs`);
+      }
+      out.push(pathOps, spec.fillRule === "evenodd" ? "W* n" : "W n");
+      out.push(cm(bounds.width, 0, 0, bounds.height, bounds.x, bounds.y));
+      out.push(`/${shadingName} sh`, "Q");
+      // Stroke (e.g. glyph optical weight) stays solid, painted after.
+      if (spec.stroke && (spec.strokeWidth ?? 0) > 0) paint(pathOps, { ...spec, gradient: undefined, fill: null });
+      return;
+    }
     const fill = spec.fill ?? null;
     const stroke = spec.stroke && (spec.strokeWidth ?? 0) > 0 ? spec.stroke : null;
     if (!fill && !stroke) return;
@@ -455,8 +530,19 @@ export function buildVectorPdfContent(
     const s = o.style;
     const fill = parsePdfColor(s.fill);
     if (fill) fill.a *= opacity01(s.fillOpacity);
-    paint(svgPathToPdfOps(geometryToExportPathData(o.geometry)), {
+    const objectGradient = normalizeFillGradient(s.fillGradient);
+    const objectPath = geometryToExportPathData(o.geometry);
+    // Geometry bounds (not path bounds): circle/arc export paths use arc
+    // commands the outline parser does not measure.
+    const gb = objectGradient ? geometryBounds(o.geometry) : null;
+    const objectBounds = gb
+      ? { x: gb.minX, y: gb.minY, width: gb.maxX - gb.minX, height: gb.maxY - gb.minY }
+      : null;
+    paint(svgPathToPdfOps(objectPath), {
       fill,
+      ...(objectGradient && objectBounds
+        ? { gradient: { gradient: objectGradient, bounds: objectBounds }, gradientAlpha: s.fillOpacity }
+        : {}),
       stroke: parsePdfColor(s.stroke),
       strokeWidth: Number.isFinite(s.strokeWidth) ? Math.max(0, s.strokeWidth) : 0,
       cap: s.cap,
@@ -507,7 +593,14 @@ export function buildVectorPdfContent(
     const size = Number.isFinite(item.size) ? Math.max(1, Math.min(1000, item.size)) : 48;
     if (item.kind === "bridge") {
       const path = safePath(buildRibbonPath(item, letteringItems) ?? undefined);
-      if (path) paint(svgPathToPdfOps(path), { fill: color });
+      if (path) {
+        const g = normalizeFillGradient(item.fillGradient);
+        const b = g ? precisePathBounds(path, (x, y) => ({ x, y })) : null;
+        paint(svgPathToPdfOps(path), {
+          fill: color,
+          ...(g && b ? { gradient: { gradient: g, bounds: b } } : {}),
+        });
+      }
       continue;
     }
     if (item.kind === "text") continue; // caller falls back to raster
@@ -535,8 +628,13 @@ export function buildVectorPdfContent(
         ...letteringCm(item),
         cm(s, 0, 0, -s, 0, 0),
       );
+      const glyphGradient = normalizeFillGradient(item.fillGradient);
+      const glyphBounds = glyphGradient ? precisePathBounds(d, (x, y) => ({ x, y })) : null;
       paint(svgPathToPdfOps(d), {
         fill: color,
+        ...(glyphGradient && glyphBounds
+          ? { gradient: { gradient: glyphGradient, bounds: glyphBounds } }
+          : {}),
         stroke: color,
         strokeWidth: weight ? weight / s : 0,
         join: "round",
@@ -557,12 +655,59 @@ export function buildVectorPdfContent(
       cm(1, 0, 0, 1, -size / 2, -size / 2),
       cm(size / 100, 0, 0, size / 100, 0, 0),
     );
-    paint(svgPathToPdfOps(path), { fill: color, fillRule: "evenodd" });
+    const markGradient = normalizeFillGradient(item.fillGradient);
+    const markBounds = markGradient ? precisePathBounds(path, (x, y) => ({ x, y })) : null;
+    paint(svgPathToPdfOps(path), {
+      fill: color,
+      fillRule: "evenodd",
+      ...(markGradient && markBounds ? { gradient: { gradient: markGradient, bounds: markBounds } } : {}),
+    });
     out.push("Q");
   }
 
   out.push("Q");
-  return { content: out.join("\n"), extGStates, hasLiveText };
+  return { content: out.join("\n"), extGStates, shadings, hasLiveText };
+}
+
+/** PDF function dict interpolating shading stops (stitching when the
+ * stops do not span the full domain with a single segment). */
+function shadingFunction(stops: ShadingSpec["stops"]): Record<string, unknown> {
+  const sorted = [...stops].sort((a, b) => a.offset - b.offset);
+  const points = [
+    ...(sorted[0]!.offset > 0 ? [{ offset: 0, values: sorted[0]!.values }] : []),
+    ...sorted,
+    ...(sorted[sorted.length - 1]!.offset < 1
+      ? [{ offset: 1, values: sorted[sorted.length - 1]!.values }]
+      : []),
+  ];
+  const segment = (a: number[], b: number[]) => ({
+    FunctionType: 2, Domain: [0, 1], C0: a, C1: b, N: 1,
+  });
+  if (points.length === 2) return segment(points[0]!.values, points[1]!.values);
+  return {
+    FunctionType: 3,
+    Domain: [0, 1],
+    Functions: points.slice(1).map((point, i) => segment(points[i]!.values, point.values)),
+    Bounds: points.slice(1, -1).map((point) => point.offset),
+    Encode: points.slice(1).flatMap(() => [0, 1]),
+  };
+}
+
+function shadingDict(spec: ShadingSpec): Record<string, unknown> {
+  const coords =
+    spec.type === "radial"
+      ? [0.5, 0.5, 0, 0.5, 0.5, 0.5]
+      : (() => {
+          const e = linearGradientEndpoints(spec.angle);
+          return [e.x1, e.y1, e.x2, e.y2];
+        })();
+  return {
+    ShadingType: spec.type === "radial" ? 3 : 2,
+    ColorSpace: PDFName.of(spec.gray ? "DeviceGray" : "DeviceRGB"),
+    Coords: coords,
+    Function: shadingFunction(spec.stops),
+    Extend: [true, true],
+  };
 }
 
 /** Render the vector PDF blob. Page size follows the artboard proportions. */
@@ -571,7 +716,7 @@ export async function renderVectorPdf(
   options: ExportOptions,
   page: { width: number; height: number },
 ): Promise<Blob> {
-  const { content, extGStates } = buildVectorPdfContent(doc, options, page);
+  const { content, extGStates, shadings } = buildVectorPdfContent(doc, options, page);
   const pdf = await PDFDocument.create();
   pdf.setTitle(doc.name ? `${doc.name} — Logo Studio` : "Logo Studio — Logo");
   pdf.setCreator("Logo Grid Studio");
@@ -582,15 +727,26 @@ export async function renderVectorPdf(
     if (spec.fillAlpha !== undefined) dict["ca"] = spec.fillAlpha;
     if (spec.strokeAlpha !== undefined) dict["CA"] = spec.strokeAlpha;
     if (spec.maskContent) {
+      const maskShadingRefs: Record<string, unknown> = {};
+      for (const shading of spec.maskShadings ?? [])
+        maskShadingRefs[shading.name] = context.register(context.obj(shadingDict(shading) as never));
       const form = context.flateStream(spec.maskContent, {
         Type: "XObject",
         Subtype: "Form",
         BBox: spec.maskBBox ?? [0, 0, page.width, page.height],
         Group: { S: "Transparency", CS: "DeviceGray" },
-      });
+        ...(spec.maskShadings?.length ? { Resources: { Shading: maskShadingRefs } } : {}),
+      } as never);
       dict["SMask"] = { S: "Luminosity", G: context.register(form) };
     }
     pdfPage.node.setExtGState(PDFName.of(spec.name), context.register(context.obj(dict as never)));
+  }
+  if (shadings.length) {
+    const refs: Record<string, unknown> = {};
+    for (const shading of shadings)
+      refs[shading.name] = context.register(context.obj(shadingDict(shading) as never));
+    const resources = pdfPage.node.Resources();
+    if (resources) resources.set(PDFName.of("Shading"), context.obj(refs as never));
   }
   const stream = context.flateStream(content);
   pdfPage.node.addContentStream(context.register(stream));

@@ -14,6 +14,7 @@ import { GlyphAnchorInspector } from "./GlyphAnchorInspector";
 import { GlyphNodeTopologyActions } from "./GlyphNodeTopologyActions";
 import { KelkCompositionPanel } from "./KelkCompositionPanel";
 import { DecorationPlacementPanel } from "./DecorationPlacementPanel";
+import { GradientEditor } from "./GradientEditor";
 
 const button = "inline-flex min-h-11 items-center justify-center gap-1 rounded-lg border border-border bg-secondary px-2 text-xs text-foreground hover:bg-accent active:scale-[.98] disabled:opacity-40";
 const input = "min-h-11 w-full rounded-lg border border-border bg-background px-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-primary";
@@ -208,6 +209,12 @@ export function GlyphTransformPanel({ selected, siblings }: {
         <input type="color" className="h-10 w-20 cursor-pointer rounded-lg border border-border bg-background p-1"
           value={selected.color} onChange={(e) => update(selected.id, { color: e.target.value })} />
       </label>
+      <GradientEditor
+        key={selected.id}
+        value={selected.fillGradient}
+        solidColor={selected.color}
+        onChange={(fillGradient) => update(selected.id, { fillGradient })}
+      />
       {isOutline && <details className="rounded-lg border border-border p-3">
         <summary className="cursor-pointer text-xs font-bold">الحدود المتعددة ({selected.outlines?.length ?? 0})</summary>
         <div className="mt-3 space-y-3">

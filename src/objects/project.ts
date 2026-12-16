@@ -1,6 +1,7 @@
 import type { DocumentState } from "../store/studioStore";
 import { combineGlyphLibrary } from "../calligraphy/glyphLibrary";
 import { isValidRibbon } from "../calligraphy/ribbonJoin";
+import { isValidFillGradient } from "../core/gradient";
 
 export const PROJECT_FORMAT = "logo-grid-studio";
 export const PROJECT_VERSION = 2; // v1 projects remain readable
@@ -55,6 +56,8 @@ export const parseProject = (raw: string): DocumentState | null => {
             (anchors.exit !== undefined && !validPoint(anchors.exit))) return null;
       }
       if (item.name !== undefined && (typeof item.name !== "string" || item.name.length > 80)) return null;
+      // Gradient fill; older projects omit it (solid colour).
+      if (item.fillGradient !== undefined && !isValidFillGradient(item.fillGradient)) return null;
       if (item.locked !== undefined && typeof item.locked !== "boolean") return null;
       if (item.overlapGaps !== undefined) {
         // P08 live transparent gaps; older projects simply omit the field.
@@ -133,6 +136,7 @@ export const parseProject = (raw: string): DocumentState | null => {
     }
     for(const object of doc.objects){
       if(!object||typeof object.id!=="string"||typeof object.name!=="string"||!object.style||typeof object.style.stroke!=="string"||typeof object.style.fill!=="string"||!Number.isFinite(object.style.strokeWidth)||!object.geometry)return null;
+      if (object.style.fillGradient !== undefined && !isValidFillGradient(object.style.fillGradient)) return null;
       // Older documents may omit unused transform metadata, but a supplied
       // transform must not carry nonnumeric coordinates into the editor.
       if (object.transform !== undefined) {

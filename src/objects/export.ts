@@ -9,6 +9,7 @@ import {
 import { outlineBandGeometries, outlineBandsSvg } from "../calligraphy/multipleOutlines";
 import { preciseGlyphBounds, precisePathBounds } from "../calligraphy/morph";
 import { buildRibbonPath } from "../calligraphy/ribbonJoin";
+import { gradientPaintId, gradientSvgDef, normalizeFillGradient } from "../core/gradient";
 
 /** Protect SVG exports from malformed imported project style values. */
 const safePaint = (value: string): string =>
@@ -21,14 +22,16 @@ const safeJoin=(value:unknown)=>value==="miter"||value==="bevel"?value:"round";
 
 const objectToSvg = (o: VectorObject): string => {
   const s = o.style;
+  const gradient = normalizeFillGradient(s.fillGradient);
+  const paintId = gradientPaintId(o.id);
   const extras = [
     opacity01(s.fillOpacity) !== 1 ? ` fill-opacity="${opacity01(s.fillOpacity)}"` : "",
     opacity01(s.opacity) !== 1 ? ` opacity="${opacity01(s.opacity)}"` : "",
     s.dash && Number.isFinite(s.dash) && s.dash > 0 ? ` stroke-dasharray="${s.dash} ${s.dash}"` : "",
   ].join("");
-  return `  <path id="${xmlEscape(o.id)}" data-name="${xmlEscape(o.name)}" d="${geometryToExportPathData(
+  return `  ${gradient ? gradientSvgDef(paintId, gradient) : ""}<path id="${xmlEscape(o.id)}" data-name="${xmlEscape(o.name)}" d="${geometryToExportPathData(
     o.geometry,
-  )}"${o.geometry.kind==="path"&&o.geometry.holes?.length?' fill-rule="evenodd"':""} fill="${safePaint(s.fill)}" stroke="${safePaint(s.stroke)}" stroke-width="${Number.isFinite(s.strokeWidth) ? Math.max(0, s.strokeWidth) : 0}" stroke-linecap="${safeCap(s.cap)}" stroke-linejoin="${safeJoin(s.join)}"${extras} />`;
+  )}"${o.geometry.kind==="path"&&o.geometry.holes?.length?' fill-rule="evenodd"':""} fill="${gradient ? `url(#${paintId})` : safePaint(s.fill)}" stroke="${safePaint(s.stroke)}" stroke-width="${Number.isFinite(s.strokeWidth) ? Math.max(0, s.strokeWidth) : 0}" stroke-linecap="${safeCap(s.cap)}" stroke-linejoin="${safeJoin(s.join)}"${extras} />`;
 };
 
 export interface ExportOptions {
@@ -192,7 +195,7 @@ export const exportContentBounds = (
     if (!o.visible || o.guide || opacity01(o.style.opacity) === 0) continue;
     if (selection && !selection.objectIds.includes(o.id)) continue;
     // A shape with neither fill nor stroke paints nothing.
-    if (safePaint(o.style.fill) === "none" && strokeExpansion(o) === 0) continue;
+    if (safePaint(o.style.fill) === "none" && !normalizeFillGradient(o.style.fillGradient) && strokeExpansion(o) === 0) continue;
     box = unionBox(box, objectBounds(o));
   }
   const lettering = selection
