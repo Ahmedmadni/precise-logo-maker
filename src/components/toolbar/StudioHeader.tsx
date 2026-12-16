@@ -14,6 +14,7 @@ import { useLangStore } from "../../i18n";
 import { AiConstructionDialog } from "../ai/AiConstructionDialog";
 import { ProjectLibraryMenu } from "./ProjectLibraryMenu";
 import { LogoShareExports } from "./LogoShareExports";
+import { APP_VERSION } from "../../version";
 
 type Menu = "file" | "view" | "export" | null;
 const action = "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent";
@@ -116,7 +117,7 @@ export function StudioHeader({ onProjectOpened }: { onProjectOpened?: (hasKelkGl
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 font-serif text-xl font-bold text-primary">ش</div>
         <div className="min-w-0">
           <h1 className="truncate text-sm font-bold sm:text-base"><span className="sm:hidden">{tr("استوديو", "Studio")}</span><span className="hidden sm:inline">{tr("استوديو الشعارات", "Logo Studio")}</span></h1>
-          <p className="hidden text-[11px] text-muted-foreground sm:block">{tr("الخط العربي والرسم الفيكتور", "Arabic lettering & vector design")}</p>
+          <p className="hidden text-[11px] text-muted-foreground sm:block">{tr("الخط العربي والرسم الفيكتور", "Arabic lettering & vector design")} · v{APP_VERSION}</p>
         </div>
       </div>
       <button type="button" onClick={undo} disabled={!canUndo} aria-label={tr("تراجع", "Undo")}
