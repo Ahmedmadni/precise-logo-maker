@@ -326,7 +326,27 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   not claimed: stroke-aware/optical (non-bounding-box) analysis, learned
   style suggestions, logo-mark generation beyond the existing server
   construction dialog, and real-device verification.
-- Next: P18 — Android and performance gap review.
+- P18 (Android and performance — gap review): implemented on
+  `feat/android-performance`. Audit found already sound and kept:
+  Capacitor without `server.url`, standalone `mobile/` entry built to
+  `mobile-dist`, SAF open/save, sharing, autosave flush on hide, and
+  memoized glyph rendering with a custom props comparator. Gaps
+  implemented: Android hardware back button via `@capacitor/app` 8.1.2
+  (peer-compatible with Capacitor core 8; latest 9.x requires core 9) —
+  pure tested policy unwinds dialog, then panel sheet, then selection,
+  and only exits at the top level, confirming first only when autosave
+  is pending/partial/failed; workspace panels (lettering, Thuluth,
+  Diwani, Kufic, assistant, layers, drawing, glyph transform, ribbon
+  inspector) are now `React.lazy` code-split chunks, cutting the mobile
+  entry chunk from 1,108.63 kB to 502.80 kB (gzip 318.49 → 145.97 kB)
+  with panels deferred to first section open; and a measured
+  performance budget test for 150-glyph compositions (suggestions
+  ~6 ms/run locally, budget 250 ms; precise bounds <1 ms, budget
+  100 ms). Explicitly deferred, not claimed: real-device touch/pen and
+  back-button verification (APK build is not a device test), predictive
+  back gesture animation, and further splitting of the fontkit/vendor
+  chunks.
+- Next: P19 — comprehensive tests and error handling.
 
 ## P2 — Authentic composition tools
 

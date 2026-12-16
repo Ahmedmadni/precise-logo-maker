@@ -1,5 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PanelRightOpen, X } from "lucide-react";
+import { App } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { ANDROID_EXIT_CONFIRM_MESSAGE, decideAndroidBack } from "./backNavigation";
 import { StudioCanvas } from "../components/canvas/StudioCanvas";
 import { SelectionQuickEdit } from "../components/canvas/SelectionQuickEdit";
 import { RightPanel } from "../components/panels/RightPanel";
@@ -47,6 +50,60 @@ export function OfflineStudioPage() {
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
   }, [panelOpen]);
+
+  // P18: Android hardware back unwinds dialog -> panel -> selection, and
+  // only exits (with confirmation when autosave has not landed) at the top
+  // level. Native-only; the web build never registers this listener.
+  const panelOpenRef = useRef(panelOpen);
+  panelOpenRef.current = panelOpen;
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let removed = false;
+    const handlePromise = App.addListener("backButton", () => {
+      const state = useStudio.getState();
+      const action = decideAndroidBack({
+        dialogOpen: Boolean(
+          document.querySelector(
+            '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+          ),
+        ),
+        panelOpen: panelOpenRef.current,
+        hasSelection:
+          state.selection.length > 0 ||
+          state.glyphMultiIds.length > 0 ||
+          state.selectedLetteringId !== null,
+        autosaveStatus: state.autosaveStatus,
+      });
+      switch (action) {
+        case "close-dialog":
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          );
+          break;
+        case "close-panel":
+          setPanelOpen(false);
+          break;
+        case "clear-selection":
+          state.clearSelection();
+          state.setGlyphMultiIds([]);
+          if (state.selectedLetteringId) state.selectLettering(null);
+          break;
+        case "confirm-exit":
+          if (window.confirm(ANDROID_EXIT_CONFIRM_MESSAGE)) void App.exitApp();
+          break;
+        case "exit":
+          void App.exitApp();
+          break;
+      }
+    });
+    void handlePromise.then((handle) => {
+      if (removed) void handle.remove();
+    });
+    return () => {
+      removed = true;
+      void handlePromise.then((handle) => handle.remove());
+    };
+  }, []);
 
   return (
     <div className={"studio-workspace flex h-[100dvh] w-full flex-col overflow-hidden bg-background text-foreground pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] " +

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -59,15 +59,46 @@ import { PathNodesSection } from "./PathNodesSection";
 import { CompoundRingsPanel } from "./CompoundRingsPanel";
 import { SplitShapePanel } from "./SplitShapePanel";
 import { JoinPathsPanel } from "./JoinPathsPanel";
-import { LetteringPanel } from "./LetteringPanel";
-import { ThuluthPanel } from "./ThuluthPanel";
-import { DiwaniPanel } from "./DiwaniPanel";
-import { KuficPanel } from "./KuficPanel";
-import { CompositionAssistantPanel } from "./CompositionAssistantPanel";
-import { GlyphTransformPanel } from "./GlyphTransformPanel";
-import { RibbonJoinInspector } from "./RibbonJoinInspector";
-import { StudioLayersPanel } from "./StudioLayersPanel";
-import { StudioDrawingPanel } from "./StudioDrawingPanel";
+// P18: workspace panels are code-split so the Android bundle's initial
+// chunk no longer parses every script workspace up front; each panel loads
+// on first opening its section (local files on Android, cached on web).
+const LetteringPanel = lazy(() =>
+  import("./LetteringPanel").then((m) => ({ default: m.LetteringPanel })),
+);
+const ThuluthPanel = lazy(() =>
+  import("./ThuluthPanel").then((m) => ({ default: m.ThuluthPanel })),
+);
+const DiwaniPanel = lazy(() =>
+  import("./DiwaniPanel").then((m) => ({ default: m.DiwaniPanel })),
+);
+const KuficPanel = lazy(() =>
+  import("./KuficPanel").then((m) => ({ default: m.KuficPanel })),
+);
+const CompositionAssistantPanel = lazy(() =>
+  import("./CompositionAssistantPanel").then((m) => ({
+    default: m.CompositionAssistantPanel,
+  })),
+);
+const GlyphTransformPanel = lazy(() =>
+  import("./GlyphTransformPanel").then((m) => ({ default: m.GlyphTransformPanel })),
+);
+const RibbonJoinInspector = lazy(() =>
+  import("./RibbonJoinInspector").then((m) => ({ default: m.RibbonJoinInspector })),
+);
+const StudioLayersPanel = lazy(() =>
+  import("./StudioLayersPanel").then((m) => ({ default: m.StudioLayersPanel })),
+);
+const StudioDrawingPanel = lazy(() =>
+  import("./StudioDrawingPanel").then((m) => ({ default: m.StudioDrawingPanel })),
+);
+
+function PanelLoading() {
+  return (
+    <p className="px-2 py-6 text-center text-xs text-muted-foreground" role="status">
+      جارٍ تحميل اللوحة…
+    </p>
+  );
+}
 
 const TABS = ["Properties", "Calligraphy", "Cells", "Objects", "Grids", "Snap", "Precision", "History"] as const;
 type Tab = (typeof TABS)[number];
@@ -2125,6 +2156,7 @@ export function RightPanel({
           top ? "h-[min(34dvh,19rem)] shrink-0 border-t border-border px-4 py-3" : "flex-1 px-2.5 py-2.5",
         )}
       >
+        <Suspense fallback={<PanelLoading />}>
         {section === "text" && <LetteringPanel section="words" onCreated={onClose} />}
         {section === "thuluth" && <ThuluthPanel />}
         {section === "diwani" && <DiwaniPanel />}
@@ -2180,6 +2212,7 @@ export function RightPanel({
             {tab === "History" && <HistoryTab />}
           </div>
         )}
+        </Suspense>
       </div>}
     </aside>
   );
