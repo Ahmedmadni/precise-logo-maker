@@ -41,8 +41,8 @@ const doc: DocumentState = {
   grids: [],
   lettering: [
     glyph({
-      overlapGaps: [{ frontId: "front", width: 5 }],
-      outlines: [{ color: "#00aa00", width: 4, gap: 2, position: "outside", join: "round" }],
+      overlapGaps: [{ id: "gap-1", frontId: "front", width: 5 }],
+      outlines: [{ id: "band-1", color: "#00aa00", width: 4, gap: 2, position: "outside", join: "round" }],
     }),
     glyph({ id: "front", x: 230, color: "#445566" }),
   ],
