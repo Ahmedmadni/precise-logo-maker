@@ -10,7 +10,7 @@ Create high-quality, editable Arabic wordmarks and calligraphy rather than relyi
 
 - [x] Preserve intentionally repeated whitespace between Arabic words without breaking RTL word groups; add regression coverage (this branch).
 - [ ] Verify Arabic shaping, diacritic attachment, OpenType substitutions, export/reopen and undo/redo across representative texts: الله، محمد، بسم الله الرحمن الرحيم، أحمد المدني، and mixed Arabic numerals.
-- [ ] Add multi-line composition with explicit baselines and leading; do not silently convert line breaks to horizontal spaces after the multiline feature ships.
+- [x] Add multi-line composition with explicit baselines and leading; line breaks now split lines and are never converted to horizontal spaces.
 - [ ] Test imported TTF/OTF/WOFF and variable-font support/licensing; detect unsupported glyphs and fail visibly rather than silently losing letters.
 - [ ] Verify real-device Android touch, stylus, autosave and offline behavior before release claims.
 
@@ -410,6 +410,15 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   outlines for exact bounds). Covered by
   `src/objects/exportCrop.test.ts`. Not published: no Lovable deploy or
   new release without Ahmed's approval.
+
+- Multi-line Arabic composition (deferred P14): Enter in the writing panel
+  shapes each RTL line whole in its own context on its own baseline, with
+  adjustable leading (0.8–2.5× font size), right/center/left alignment,
+  empty lines keeping their spacing, one undo for the whole insertion, and
+  an Arabic error naming the line for unsupported characters (no partial
+  insertion). Glyphs carry optional textBlockId/lineIndex (older projects
+  omit them); per-line baseline guides are editor-only and excluded from
+  export. Covered by shaping tests. Not published without Ahmed's approval.
 
 ## P2 — Authentic composition tools
 
