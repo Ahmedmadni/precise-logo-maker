@@ -75,20 +75,20 @@ describe("Android document bridge", () => {
   it("does not report success when the user cancels or native save is unconfirmed", async () => {
     bridge.saveFile.mockResolvedValueOnce({ cancelled: true }).mockResolvedValueOnce({});
     expect(await saveAndroidProject(doc())).toBe(false);
-    await expect(saveAndroidProject(doc())).rejects.toThrow("Android did not confirm");
+    await expect(saveAndroidProject(doc())).rejects.toThrow("لم يؤكد أندرويد إتمام الحفظ");
     bridge.openProject.mockResolvedValue({ cancelled: true });
     expect(await openAndroidProject()).toBeNull();
   });
 
   it("rejects missing and malformed native project data", async () => {
     bridge.openProject.mockResolvedValueOnce({}).mockResolvedValueOnce({ content: "{bad" });
-    await expect(openAndroidProject()).rejects.toThrow("no project data");
+    await expect(openAndroidProject()).rejects.toThrow("لم يُرجع أندرويد بيانات المشروع");
     await expect(openAndroidProject()).rejects.toThrow("الملف تالف");
   });
 
   it("rejects a project above 24 MiB in UTF-8 before opening the save picker", async () => {
     const oversized = { ...doc(), customThuluthFont: "ع".repeat(12 * 1024 * 1024) };
-    await expect(saveAndroidProject(oversized)).rejects.toThrow("24 MiB reopen limit");
+    await expect(saveAndroidProject(oversized)).rejects.toThrow("24 ميجابايت");
     expect(bridge.saveFile).not.toHaveBeenCalled();
   });
 
@@ -132,13 +132,13 @@ describe("Android document bridge", () => {
       readAsDataURL() { this.onabort?.(); }
     }
     vi.stubGlobal("FileReader", AbortedReader);
-    await expect(exportAndroidSvg(doc(), "brand.svg", { background: true })).rejects.toThrow("File encoding aborted");
+    await expect(exportAndroidSvg(doc(), "brand.svg", { background: true })).rejects.toThrow("أُلغي تجهيز الملف للحفظ");
     expect(bridge.saveFile).not.toHaveBeenCalled();
   });
 
   it("rejects oversized raster output before base64 encoding or opening the picker", async () => {
     bridge.renderPng.mockResolvedValue({ size: 32 * 1024 * 1024 + 1 } as Blob);
-    await expect(exportAndroidPng(doc(), 4096, "large.png", { background: true })).rejects.toThrow("32 MiB");
+    await expect(exportAndroidPng(doc(), 4096, "large.png", { background: true })).rejects.toThrow("32 ميجابايت");
     expect(bridge.saveFile).not.toHaveBeenCalled();
   });
 
@@ -152,7 +152,7 @@ describe("Android document bridge", () => {
     expect(file?.type).toBe("image/png");
     expect(file?.name).toBe("reference.png");
     bridge.openReferenceImage.mockResolvedValueOnce({ mimeType: "image/gif", base64: "R0lGODlh" });
-    await expect(openAndroidReferenceImage()).rejects.toThrow("Unsupported reference image type");
+    await expect(openAndroidReferenceImage()).rejects.toThrow("نوع الصورة المرجعية غير مدعوم");
   });
 
   it("returns null when the user cancels the Android reference image picker", async () => {
@@ -162,8 +162,8 @@ describe("Android document bridge", () => {
 
   it("does not invoke native document methods in a web preview", async () => {
     bridge.isNativePlatform.mockReturnValue(false);
-    await expect(saveAndroidProject(doc())).rejects.toThrow("unavailable");
-    await expect(openAndroidProject()).rejects.toThrow("unavailable");
+    await expect(saveAndroidProject(doc())).rejects.toThrow("غير متاح");
+    await expect(openAndroidProject()).rejects.toThrow("غير متاح");
     expect(bridge.saveFile).not.toHaveBeenCalled();
     expect(bridge.openProject).not.toHaveBeenCalled();
   });

@@ -19,6 +19,6 @@ describe("native image picker payload validation", () => {
     expect(() => decodeReferencePayload({
       mimeType: "image/jpeg",
       base64: "A".repeat(Math.ceil(MAX_REFERENCE_BYTES / 3) * 4 + 16),
-    })).toThrow(/12 MiB/);
+    })).toThrow(/12 ميجابايت/);
   });
 });

@@ -360,7 +360,18 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   glyphs, and complex-geometry boolean/gap/outline cases. Explicitly
   deferred, not claimed: real-device touch/pen test matrix and visual
   regression screenshots.
-- Next: P20 — final release readiness review.
+- P20 (final release readiness review): implemented on
+  `docs/p20-release-readiness`. Full P01–P19 inventory, final checks
+  (984/984 Vitest, TypeScript clean, web + mobile builds, no
+  `server.url`, legacy-project and export coverage, no secrets in the
+  repo) and explicit release blockers are recorded in Arabic in
+  `docs/RELEASE_READINESS.md`, including a manual acceptance checklist
+  for Ahmed. One real blocker found and fixed: Android document and
+  reference-image errors reached the user in English; they are now
+  Arabic. Explicitly not claimed: real-device touch/pen/Android/tablet
+  verification, licensed Thuluth/Diwani/Kufic fonts, vector PDF, and
+  any external publishing — those need Ahmed's device, fonts, or
+  publishing decision.
 
 ## P2 — Authentic composition tools
 
