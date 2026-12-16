@@ -5,13 +5,15 @@ import {
   Undo2, Moon, Sun, X,
 } from "lucide-react";
 import { downloadSvg, downloadPng, pngDimensions, hasExportLiveText, hasExportArtwork } from "../objects/export";
-import { downloadProject, readProjectFile } from "../objects/project";
+import { downloadProject, describeProjectError, serializeProject } from "../objects/project";
+import { recordRecent } from "../objects/projectLibrary";
 import { readReferenceImage } from "../objects/reference";
 import { fitBounds } from "../core/coordinates/view";
 import { artboardWorldBounds, useStudio } from "../store/studioStore";
 import { useLangStore } from "../i18n";
 import { nativeDocumentsAvailable, saveAndroidProject, exportAndroidSvg, exportAndroidPng, openAndroidProject, openAndroidReferenceImage } from "./nativeDocuments";
 import type { StudioAppearance } from "./studioAppearance";
+import { ProjectLibraryMenu } from "../components/toolbar/ProjectLibraryMenu";
 import { LogoShareExports } from "../components/toolbar/LogoShareExports";
 import { saveAndroidExportFile } from "./nativeDocuments";
 
@@ -69,9 +71,13 @@ export function StudioHeaderOffline({
   const loadFile = async (file?: File) => {
     if (!file) return;
     try {
-      const parsed = await readProjectFile(file);
-      if (!parsed) throw new Error(tr("ملف المشروع غير صالح.", "Invalid project file."));
+      const raw = await file.text();
+      const problem = describeProjectError(raw);
+      if (problem) throw new Error(lang === "ar" ? problem.ar : problem.en);
+      const parsed = JSON.parse(raw).document;
+      if (count > 0 && !window.confirm(tr("فتح هذا المشروع سيستبدل التصميم الحالي على اللوحة (يبقى الحالي في التراجع). هل تريد المتابعة؟", "Opening this project replaces the current design on canvas (it stays in undo). Continue?"))) return;
       loadDocument(parsed, `Open ${file.name}`);
+      recordRecent(parsed.name ?? file.name.replace(/\.logo$/i, ""), serializeProject(parsed));
       close();
       onProjectOpened?.(useStudio.getState().glyphInspectorTab === "composition");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر فتح الملف"); }
@@ -149,7 +155,9 @@ export function StudioHeaderOffline({
     try {
       const parsed = await openAndroidProject();
       if (parsed) {
+        if (count > 0 && !window.confirm(tr("فتح هذا المشروع سيستبدل التصميم الحالي على اللوحة (يبقى الحالي في التراجع). هل تريد المتابعة؟", "Opening this project replaces the current design on canvas (it stays in undo). Continue?"))) return;
         loadDocument(parsed, "Open Android .logo");
+        recordRecent(parsed.name ?? "مشروع أندرويد", serializeProject(parsed));
         close();
         onProjectOpened?.(useStudio.getState().glyphInspectorTab === "composition");
       }
@@ -231,6 +239,7 @@ export function StudioHeaderOffline({
             <button type="button" className={action} onClick={() => { setLang(lang === "ar" ? "en" : "ar"); close(); }}>
               <Languages className="h-5 w-5 text-primary" />{tr("اللغة: العربية", "Language: English")}</button>
             <p className="p-2 text-[11px] leading-5 text-muted-foreground">{nativeFiles ? tr("اختر مكان الحفظ من ملفات أندرويد؛ إلغاء الاختيار لا يحذف مشروعك.", "Choose a destination in Android Files; cancelling keeps your work.") : tr("يُحفظ عملك تلقائيا على هذا الجهاز. احتفظ بملف .logo للاستخدام على جهاز آخر.", "Your work is autosaved locally. Export a .logo file as backup.")}</p>
+            <ProjectLibraryMenu onOpened={onProjectOpened} closeMenu={close} />
           </div>}
           {menu === "view" && <div className="space-y-1">
             <button type="button" className={action} onClick={() => { fit(); close(); }}><Maximize2 className="h-5 w-5 text-primary" />{tr("إظهار مساحة التصميم كاملة", "Fit artboard")}</button>

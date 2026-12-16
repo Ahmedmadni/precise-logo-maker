@@ -5,12 +5,14 @@ import {
   Undo2, X,
 } from "lucide-react";
 import { downloadSvg, downloadPng, pngDimensions, hasExportLiveText, hasExportArtwork } from "../../objects/export";
-import { downloadProject, readProjectFile } from "../../objects/project";
+import { downloadProject, describeProjectError, serializeProject } from "../../objects/project";
+import { recordRecent } from "../../objects/projectLibrary";
 import { readReferenceImage } from "../../objects/reference";
 import { fitBounds } from "../../core/coordinates/view";
 import { artboardWorldBounds, useStudio } from "../../store/studioStore";
 import { useLangStore } from "../../i18n";
 import { AiConstructionDialog } from "../ai/AiConstructionDialog";
+import { ProjectLibraryMenu } from "./ProjectLibraryMenu";
 import { LogoShareExports } from "./LogoShareExports";
 
 type Menu = "file" | "view" | "export" | null;
@@ -59,9 +61,13 @@ export function StudioHeader({ onProjectOpened }: { onProjectOpened?: (hasKelkGl
   const loadFile = async (file?: File) => {
     if (!file) return;
     try {
-      const parsed = await readProjectFile(file);
-      if (!parsed) throw new Error(tr("ملف المشروع غير صالح.", "Invalid project file."));
+      const raw = await file.text();
+      const problem = describeProjectError(raw);
+      if (problem) throw new Error(lang === "ar" ? problem.ar : problem.en);
+      const parsed = JSON.parse(raw).document;
+      if (count > 0 && !window.confirm(tr("فتح هذا المشروع سيستبدل التصميم الحالي على اللوحة (يبقى الحالي في التراجع). هل تريد المتابعة؟", "Opening this project replaces the current design on canvas (it stays in undo). Continue?"))) return;
       loadDocument(parsed, `Open ${file.name}`);
+      recordRecent(parsed.name ?? file.name.replace(/\.logo$/i, ""), serializeProject(parsed));
       close();
       onProjectOpened?.(useStudio.getState().glyphInspectorTab === "composition");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر فتح الملف"); }
@@ -162,6 +168,7 @@ export function StudioHeader({ onProjectOpened }: { onProjectOpened?: (hasKelkGl
             <button type="button" className={action} onClick={() => { setLang(lang === "ar" ? "en" : "ar"); close(); }}>
               <Languages className="h-5 w-5 text-primary" />{tr("اللغة: العربية", "Language: English")}</button>
             <p className="p-2 text-[11px] leading-5 text-muted-foreground">{tr("يُحفظ عملك تلقائيا على هذا الجهاز. احتفظ بملف .logo للاستخدام على جهاز آخر.", "Your work is autosaved locally. Export a .logo file as backup.")}</p>
+            <ProjectLibraryMenu onOpened={onProjectOpened} closeMenu={close} />
           </div>}
           {menu === "view" && <div className="space-y-1">
             <button type="button" className={action} onClick={() => { fit(); close(); }}><Maximize2 className="h-5 w-5 text-primary" />{tr("إظهار مساحة التصميم كاملة", "Fit artboard")}</button>

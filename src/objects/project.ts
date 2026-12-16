@@ -80,6 +80,8 @@ export const parseProject = (raw: string): DocumentState | null => {
             !isValidRibbon(link)) return null;
       }
     }
+    // P15 project name; older projects omit it.
+    if (doc.name !== undefined && (typeof doc.name !== "string" || doc.name.length > 80)) return null;
     if (doc.favoriteColors !== undefined &&
         (!Array.isArray(doc.favoriteColors) || doc.favoriteColors.length > 32 ||
          doc.favoriteColors.some(c => typeof c !== "string" || !/^#[0-9a-fA-F]{6}$/.test(c)))) return null;
@@ -210,6 +212,48 @@ export const downloadProject = (doc: DocumentState, filename = "design.logo"): v
 
 export const readProjectFile = async (file: File): Promise<DocumentState | null> =>
   parseProject(await file.text());
+
+/**
+ * P15: why a `.logo` payload cannot be opened, in Arabic first, so a corrupt
+ * or foreign file never fails with a bare generic message. Returns null when
+ * the payload parses as a valid project.
+ */
+export const describeProjectError = (raw: string): { ar: string; en: string } | null => {
+  let data: Partial<ProjectFile>;
+  try {
+    data = JSON.parse(raw) as Partial<ProjectFile>;
+  } catch {
+    return {
+      ar: "الملف تالف أو ليس ملف مشروع (.logo) صالحًا؛ لم يتغير عملك الحالي.",
+      en: "The file is corrupt or not a valid .logo project; your current work is unchanged.",
+    };
+  }
+  if (!data || typeof data !== "object" || data.format !== PROJECT_FORMAT) {
+    return {
+      ar: "هذا الملف ليس مشروعًا من هذا الاستوديو؛ اختر ملف (.logo) محفوظًا من هنا.",
+      en: "This file is not a project from this studio; choose a .logo file saved here.",
+    };
+  }
+  if (!Number.isInteger(data.version) || data.version! < 1) {
+    return {
+      ar: "بيانات إصدار المشروع تالفة؛ لم يتغير عملك الحالي.",
+      en: "The project version data is corrupt; your current work is unchanged.",
+    };
+  }
+  if (data.version! > PROJECT_VERSION) {
+    return {
+      ar: "حُفظ هذا المشروع بإصدار أحدث من الاستوديو؛ حدّث التطبيق ثم حاول مرة أخرى.",
+      en: "This project was saved by a newer studio version; update the app and retry.",
+    };
+  }
+  if (!parseProject(raw)) {
+    return {
+      ar: "بيانات المشروع تالفة أو ناقصة؛ لم يتغير عملك الحالي. جرّب نسخة احتياطية أخرى.",
+      en: "The project data is corrupt or incomplete; your current work is unchanged. Try another backup.",
+    };
+  }
+  return null;
+};
 
 export type AutosaveQuality="full"|"drawing-only"|"failed";
 export const autosavePayload=(doc:DocumentState,savedAt=new Date().toISOString(),partial=false):string=>JSON.stringify({format:PROJECT_FORMAT,version:PROJECT_VERSION,savedAt,document:doc,partial});

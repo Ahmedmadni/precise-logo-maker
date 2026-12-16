@@ -69,6 +69,8 @@ export interface Artboard {
 }
 
 export interface DocumentState {
+  /** P15 project name, saved in .logo/autosave; older projects omit it. */
+  name?: string;
   artboard: Artboard;
   grids: Grid[];
   objects: VectorObject[];
@@ -282,6 +284,7 @@ export interface StudioState {
   copySelectionAppearance: () => boolean;
   pasteAppearanceToSelection: () => boolean;
   toggleFavoriteColor: (color: string) => void;
+  renameProject: (name: string) => void;
   toggleBakedVersion: (id: string) => void;
   setCustomThuluthFont: (fontDataUrl: string) => void;
   setCalligraphyGuides: (patch: Partial<CalligraphyGuideSettings>) => void;
@@ -966,6 +969,11 @@ export const useStudio = create<StudioState>()((set, get) => {
     },
     toggleFavoriteColor: (color) => commit("Toggle favourite colour",
       (doc) => ({ ...doc, favoriteColors: toggleFavoriteColor(doc.favoriteColors, color) })),
+    renameProject: (name) => {
+      const clean = name.replace(/\s+/g, " ").trim().slice(0, 80);
+      if ((get().doc.name ?? "") === clean) return;
+      commit("Rename project", (doc) => { const { name: _old, ...rest } = doc; return clean ? { ...rest, name: clean } : rest; });
+    },
     toggleBakedVersion: (id) => {
       const baked = (get().doc.lettering ?? []).find((item) => item.id === id);
       if (!baked?.bakedSourceIds?.length) return;

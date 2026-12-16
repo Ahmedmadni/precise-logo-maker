@@ -83,7 +83,7 @@ describe("Android document bridge", () => {
   it("rejects missing and malformed native project data", async () => {
     bridge.openProject.mockResolvedValueOnce({}).mockResolvedValueOnce({ content: "{bad" });
     await expect(openAndroidProject()).rejects.toThrow("no project data");
-    await expect(openAndroidProject()).rejects.toThrow("Invalid .logo");
+    await expect(openAndroidProject()).rejects.toThrow("الملف تالف");
   });
 
   it("rejects a project above 24 MiB in UTF-8 before opening the save picker", async () => {
