@@ -77,11 +77,12 @@ export function useAutosave():void{
     const onPageShow=(event:PageTransitionEvent)=>{
       if(event.persisted&&dirty){retries=0;persist();}
     };
-    // P15: warn before closing only when local saving actually failed or
-    // was partial; a healthy autosave must never nag on every close.
+    // Try the synchronous local snapshot before letting the page close.
+    // A pending IndexedDB write may not finish once the page is discarded.
     const onBeforeUnload=(event:BeforeUnloadEvent)=>{
+      persist();
       const state=useStudio.getState().autosaveStatus;
-      if(state==="failed"||state==="partial"){event.preventDefault();event.returnValue="";}
+      if(state==="pending"||state==="failed"||state==="partial"){event.preventDefault();event.returnValue="";}
     };
     window.addEventListener("beforeunload",onBeforeUnload);
     window.addEventListener("pagehide",persist);
