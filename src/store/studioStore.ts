@@ -238,8 +238,8 @@ export interface StudioState {
   /** Editor-only join-gap guide. Never saved to .logo or exported. */
   joinGuide: JoinGuideSelection | null;
   setJoinGuide: (guide: JoinGuideSelection | null) => void;
-  workspaceSection: "text" | "thuluth" | "diwani" | "kufic" | "ornaments" | "edit" | "layers" | "draw" | "advanced";
-  setWorkspaceSection: (section: "text" | "thuluth" | "diwani" | "kufic" | "ornaments" | "edit" | "layers" | "draw" | "advanced") => void;
+  workspaceSection: "text" | "thuluth" | "diwani" | "kufic" | "ornaments" | "edit" | "layers" | "draw" | "assist" | "advanced";
+  setWorkspaceSection: (section: "text" | "thuluth" | "diwani" | "kufic" | "ornaments" | "edit" | "layers" | "draw" | "assist" | "advanced") => void;
   letteringMode: "words" | "marks" | "layers";
   setLetteringMode: (mode: "words" | "marks" | "layers") => void;
   selectLettering: (id: string | null) => void;
@@ -625,7 +625,7 @@ export const useStudio = create<StudioState>()((set, get) => {
         selectedContourIndex: null, letteringPreview: null,
         editGlyphNodes: false, editGlyphContours: false, editJoinAnchors: false,
         joinGuide: null,
-        ...(id && get().workspaceSection !== "thuluth" && get().workspaceSection !== "diwani" && get().workspaceSection !== "kufic" ? { workspaceSection: "edit" as const } : {}),
+        ...(id && get().workspaceSection !== "thuluth" && get().workspaceSection !== "diwani" && get().workspaceSection !== "kufic" && get().workspaceSection !== "assist" ? { workspaceSection: "edit" as const } : {}),
       });
     },
     addLettering: (item) => {

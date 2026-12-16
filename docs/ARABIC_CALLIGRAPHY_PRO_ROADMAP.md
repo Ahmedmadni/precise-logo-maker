@@ -304,7 +304,29 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   derived from the project name (Arabic kept). Explicitly deferred, not
   claimed: vector (non-raster) PDF paths, crop-to-content bounds,
   CMYK/print colour management, and real-device verification.
-- Next: P17 — AI assistance gap review.
+- P17 (AI assistance — gap review): implemented on
+  `feat/composition-assistant`. Audit found already sound and kept: the
+  website-only server "AI construction" dialog (brand brief to grids,
+  guides and editable shapes via `src/ai/construction-model.ts`, preview
+  before insertion, one undo entry; server-backed AI stays website-only
+  per AGENTS.md) and decoration placement suggestions. Gap implemented:
+  a dedicated Arabic RTL «المساعد» workspace analysing the current
+  composition with deterministic local geometric rules over precise glyph
+  bounds — balance toward the artboard centre, equal-gap distribution,
+  baseline alignment, overlap relief, negative-space fill, horizontal
+  elongation, and a complementary accent colour for marks/ornaments.
+  Honest scope, stated in the panel: no external AI model, no API key, no
+  data leaves the device, works offline including Android. Nothing is
+  applied silently: each suggestion shows its measured reason and is
+  accepted (optionally softened 25–100%), rejected, or left; acceptance
+  is one undo entry through `updateLetteringMany`, locked/hidden glyphs
+  are never patched, and results stay editable vector glyphs. Manual
+  design remains the foundation. Covered by
+  `src/ai/__tests__/composition-suggestions.test.ts`. Explicitly deferred,
+  not claimed: stroke-aware/optical (non-bounding-box) analysis, learned
+  style suggestions, logo-mark generation beyond the existing server
+  construction dialog, and real-device verification.
+- Next: P18 — Android and performance gap review.
 
 ## P2 — Authentic composition tools
 
