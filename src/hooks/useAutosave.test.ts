@@ -93,6 +93,31 @@ describe("autosave lifecycle",()=>{
     expect(h.save).toHaveBeenCalledTimes(5);
     expect(h.get().autosaveStatus).toBe("saved");
   });
+  it("saves a pending edit synchronously on close without prompting if the full snapshot lands",()=>{
+    h.save.mockReturnValue("full");
+    h.set({doc:{id:1}});
+    const event={preventDefault:vi.fn()};
+    listeners.get("beforeunload")?.(event);
+    expect(h.save).toHaveBeenCalledWith({id:1},"payload",expect.any(String));
+    expect(h.get().autosaveStatus).toBe("saved");
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+  it("prompts on close while only a drawing snapshot has landed",async()=>{
+    h.save.mockReturnValue("drawing-only");
+    h.large.mockResolvedValue(true);
+    h.set({doc:{id:1}});
+    const event={preventDefault:vi.fn(),returnValue:undefined};
+    listeners.get("beforeunload")?.(event);
+    expect(h.get().autosaveStatus).toBe("pending");
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(event.returnValue).toBe("");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.get().autosaveStatus).toBe("saved");
+    event.preventDefault.mockClear();
+    listeners.get("beforeunload")?.(event);
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(h.save).toHaveBeenCalledTimes(1);
+  });
   it("removes lifecycle listeners on cleanup",()=>{
     cleanup?.();cleanup=undefined;
     expect(listeners.size).toBe(0);
