@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { ClientOnly } from "@tanstack/react-router";
-import { PanelRightOpen, SlidersHorizontal, X } from "lucide-react";
 import { StudioCanvas } from "../components/canvas/StudioCanvas";
 import { SelectionQuickEdit } from "../components/canvas/SelectionQuickEdit";
 import { MobileBrushControls } from "../mobile/MobileBrushControls";
@@ -9,15 +8,15 @@ import { MobileNodeControls } from "../mobile/MobileNodeControls";
 import { RightPanel } from "../components/panels/RightPanel";
 import { StatusBar } from "../components/panels/StatusBar";
 import { AutosaveStatus } from "../components/panels/AutosaveStatus";
-import { ToolRail } from "../components/toolbar/ToolRail";
-import { MobileToolDock } from "../components/toolbar/MobileToolDock";
+import { SimpleToolBar } from "../components/toolbar/SimpleToolBar";
+import type { SimpleAdvancedTab, SimplePanelSection } from "../components/toolbar/simpleToolbar";
 import { StudioHeader } from "../components/toolbar/StudioHeader";
 import { StudioEmptyGuide } from "../components/canvas/StudioEmptyGuide";
 import { useAutosave } from "../hooks/useAutosave";
 import {useCustomTypeface} from "../hooks/useCustomTypeface";
 import { useServiceWorker } from "../lib/pwa";
 import { useStudioShortcuts } from "../hooks/useStudioShortcuts";
-import { useLanguageBootstrap, useT } from "../i18n";
+import { useLanguageBootstrap } from "../i18n";
 import { useStudio } from "../store/studioStore";
 
 export const Route = createFileRoute("/")({
@@ -43,21 +42,16 @@ export const Route = createFileRoute("/")({
 });
 
 function StudioPage() {
+  // Canvas-first: no side panel on open; one overlay panel above the canvas.
   const [panelOpen, setPanelOpen] = useState(false);
-  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true);
-  // Close the narrow-screen overlay when moving into the desktop layout,
-  // so rotating back does not unexpectedly reopen a stale sheet.
-  useEffect(() => {
-    const query=window.matchMedia("(min-width: 900px) and (orientation: landscape), (min-width: 1200px)");
-    const sync=()=>{if(query.matches)setPanelOpen(false);};
-    sync();
-    query.addEventListener("change",sync);
-    return ()=>query.removeEventListener("change",sync);
-  },[]);
-  const openProperties = () => {
-    if (window.matchMedia("(min-width: 900px) and (orientation: landscape), (min-width: 1200px)").matches) setDesktopPanelOpen(true);
-    else setPanelOpen(true);
+  const [advancedTab, setAdvancedTab] = useState<"Properties" | "Calligraphy" | "Cells" | "Objects" | "Grids" | "Snap" | "Precision" | "History">("Grids");
+  const setSection = useStudio((s) => s.setWorkspaceSection);
+  const openPanel = (section: SimplePanelSection, tab?: SimpleAdvancedTab) => {
+    setSection(section);
+    if (tab) setAdvancedTab(tab);
+    setPanelOpen(true);
   };
+  const openProperties = () => setPanelOpen(true);
   useEffect(() => {
     if (!panelOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -74,76 +68,35 @@ function StudioPage() {
       </ClientOnly>
       <StudioHeader onProjectOpened={(hasKelk) => { if (hasKelk) openProperties(); }} />
       <ClientOnly fallback={null}><AutosaveStatus /></ClientOnly>
-      <div className="flex min-h-0 flex-1">
-        <div className="hidden min-h-0 shrink-0 [@media(min-width:900px)_and_(orientation:landscape)]:flex min-[1200px]:flex flex-col border-e border-border">
-          <button type="button" onClick={() => setDesktopPanelOpen((value) => !value)}
-            aria-label={desktopPanelOpen ? "إخفاء لوحة الخصائص" : "إظهار لوحة الخصائص"}
-            aria-expanded={desktopPanelOpen}
-            className="m-2 flex h-10 min-w-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-2 text-xs hover:bg-accent">
-            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-            {desktopPanelOpen ? "إخفاء الخصائص" : "الخصائص"}
-          </button>
-          {desktopPanelOpen && <div className="min-h-0 w-[clamp(15rem,26vw,23rem)] flex-1 overflow-hidden">
-            <RightPanel />
-          </div>}
-        </div>
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          <ClientOnly fallback={<div className="h-full w-full bg-background" />}>
-            <CanvasWithShortcuts />
-          </ClientOnly>
-          <StudioEmptyGuide openPanel={openProperties} />
-          <ClientOnly fallback={null}>
-            <>
-              <MobileBrushControls panelOpen={panelOpen} />
-              <MobileNodeControls panelOpen={panelOpen} />
-              <SelectionQuickEdit panelOpen={panelOpen} openPanel={openProperties} />
-            </>
-          </ClientOnly>
-          <ClientOnly fallback={null}>
-            <PanelToggle open={panelOpen} onToggle={() => setPanelOpen((v) => !v)} />
-          </ClientOnly>
-        </main>
-        <div className="hidden min-h-0 shrink-0 sm:flex">
-          <ToolRail onOpenLettering={openProperties} />
-        </div>
-
-        {/* Small screens keep a slide-over sheet; desktop properties stay beside the canvas. */}
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        <ClientOnly fallback={<div className="h-full w-full bg-background" />}>
+          <CanvasWithShortcuts />
+        </ClientOnly>
+        <StudioEmptyGuide openPanel={openProperties} />
+        <ClientOnly fallback={null}>
+          <>
+            <MobileBrushControls panelOpen={panelOpen} />
+            <MobileNodeControls panelOpen={panelOpen} />
+            <SelectionQuickEdit panelOpen={panelOpen} openPanel={openProperties} />
+          </>
+        </ClientOnly>
         {panelOpen && (
-          <div className="fixed inset-x-0 top-0 bottom-[calc(56px+max(env(safe-area-inset-bottom),4px))] z-40 sm:inset-0 [@media(min-width:900px)_and_(orientation:landscape)]:hidden min-[1200px]:hidden">
+          <div className="absolute inset-0 z-40">
             <button
               type="button"
               aria-label="إغلاق لوحة الأدوات"
-              className="absolute inset-0 bg-black/50"
+              className="absolute inset-0 bg-black/40"
               onClick={() => setPanelOpen(false)}
             />
-            <div role="dialog" aria-label="أدوات التصميم" className="absolute inset-x-0 bottom-0 h-[min(78dvh,45rem)] max-h-full overflow-hidden rounded-t-2xl border-t border-primary/30 bg-card shadow-2xl sm:inset-y-0 sm:start-auto sm:end-0 sm:h-auto sm:w-[min(23rem,85vw)] sm:rounded-none">
-              <RightPanel onClose={() => setPanelOpen(false)} />
+            <div role="dialog" aria-label="أدوات التصميم" className="absolute inset-x-0 bottom-0 h-[min(78dvh,45rem)] overflow-hidden rounded-t-2xl border-t border-primary/30 bg-card shadow-2xl sm:inset-y-0 sm:start-auto sm:end-0 sm:h-auto sm:w-[min(24rem,90vw)] sm:rounded-none">
+              <RightPanel onClose={() => setPanelOpen(false)} advancedTab={advancedTab} onAdvancedTabChange={setAdvancedTab} />
             </div>
           </div>
         )}
-      </div>
-      <MobileToolDock openPanel={() => setPanelOpen(true)} closePanel={() => setPanelOpen(false)} panelOpen={panelOpen} />
+      </main>
+      <SimpleToolBar panelOpen={panelOpen} openPanel={openPanel} closePanel={() => setPanelOpen(false)} />
       <div className="hidden sm:block"><StatusBar /></div>
     </div>
-  );
-}
-
-
-function PanelToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={t("Panels")}
-      className="absolute top-3 end-3 z-30 hidden h-12 w-12 sm:inline-flex [@media(min-width:900px)_and_(orientation:landscape)]:hidden min-[1200px]:hidden items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg"
-    >
-      {open ? (
-        <X className="h-5 w-5" aria-hidden />
-      ) : (
-        <PanelRightOpen className="h-5 w-5" aria-hidden />
-      )}
-    </button>
   );
 }
 

@@ -452,7 +452,7 @@ export const useStudio = create<StudioState>()((set, get) => {
     future: [],
     historyLog: ["New document"],
     view: { pan: pt(0, 0), zoom: 1, rotation: 0 },
-    tool: "select",
+    tool: "brush",
     selection: [],
     selectedLetteringId: null,
     appearanceClipboard: null,
@@ -606,7 +606,7 @@ export const useStudio = create<StudioState>()((set, get) => {
       editJoinAnchors, editGlyphNodes: false, editGlyphContours: false, tool: "select",
       ...(!editJoinAnchors ? { joinGuide: null } : {}),
     }),
-    workspaceSection: "text",
+    workspaceSection: "draw",
     setWorkspaceSection: (workspaceSection) => {
       if (get().workspaceSection === workspaceSection) return;
       get().commitLetteringPreview();

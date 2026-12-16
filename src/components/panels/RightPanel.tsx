@@ -1794,9 +1794,24 @@ function GridsTab() {
   const t = useT();
   const grids = useStudio((s) => s.doc.grids);
   const addGrid = useStudio((s) => s.addGrid);
+  const showGrids = useStudio((s) => s.showGrids);
+  const setShowGrids = useStudio((s) => s.setShowGrids);
+  const snapEnabled = useStudio((s) => s.snap.enabled);
+  const setSnapEnabled = useStudio((s) => s.setSnapEnabled);
 
   return (
     <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <label className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold">
+          <input type="checkbox" checked={showGrids} onChange={(e) => setShowGrids(e.target.checked)} />
+          إظهار الشبكة
+        </label>
+        <label className="flex min-h-11 flex-1 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold">
+          <input type="checkbox" checked={snapEnabled} onChange={(e) => setSnapEnabled(e.target.checked)} />
+          الالتقاط للشبكة
+        </label>
+      </div>
+      <p className="text-[11px] leading-5 text-muted-foreground">أضف شبكة من الأنواع التالية، وعدّل حجم الخلية من «Spacing» داخل كل شبكة.</p>
       <div className="flex flex-wrap gap-1.5">
         {(
           [
@@ -2044,11 +2059,15 @@ export function RightPanel({
   layout = "docked",
   open,
   onOpenChange,
+  advancedTab,
+  onAdvancedTabChange,
 }: {
   onClose?: () => void;
   layout?: "docked" | "top";
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  advancedTab?: Tab;
+  onAdvancedTabChange?: (tab: Tab) => void;
 } = {}) {
   const section = useStudio((s) => s.workspaceSection);
   const setSection = useStudio((s) => s.setWorkspaceSection);
@@ -2059,7 +2078,9 @@ export function RightPanel({
   const siblings = selected?.groupId
     ? (doc.lettering ?? []).filter((item) => item.groupId === selected.groupId)
     : selected ? [selected] : [];
-  const [tab, setTab] = useState<Tab>("Properties");
+  const [internalTab, setInternalTab] = useState<Tab>("Properties");
+  const tab = advancedTab ?? internalTab;
+  const setTab = (next: Tab) => { setInternalTab(next); onAdvancedTabChange?.(next); };
   const [internalOpen, setInternalOpen] = useState(true);
   const top = layout === "top";
   const expanded = open ?? internalOpen;
@@ -2082,7 +2103,7 @@ export function RightPanel({
       className={cn(
         top
           ? "flex min-w-0 flex-1 items-center justify-center gap-1"
-          : "hidden shrink-0 grid-cols-9 border-b border-border p-1 sm:grid",
+          : "grid shrink-0 grid-cols-5 border-b border-border p-1 sm:grid-cols-9",
       )}
     >
       {MAIN_SECTIONS.map(({ id, label, icon: Icon }) => (
