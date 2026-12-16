@@ -387,6 +387,14 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   selection, fallback). Explicitly not claimed: CMYK/print colour
   management, embedded-font live text in PDF, crop-to-content bounds,
   and real-device verification.
+- Release 1.0.0 preparation (Ahmed's choice, preparation only — no
+  publishing): official version 1.0.0 in package.json, in-app
+  `src/version.ts` shown in the header, and Android
+  versionName 1.0.0 / versionCode 10000 (major*10000 + minor*100 +
+  patch), guarded by `src/__tests__/version.test.ts`; Arabic release
+  notes in `CHANGELOG.md`. Explicitly not done: Lovable publishing,
+  GitHub Release, store submission, signed release APK (needs Ahmed's
+  production signing key), and real-device verification.
 
 ## P2 — Authentic composition tools
 

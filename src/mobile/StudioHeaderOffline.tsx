@@ -15,6 +15,7 @@ import { nativeDocumentsAvailable, saveAndroidProject, exportAndroidSvg, exportA
 import type { StudioAppearance } from "./studioAppearance";
 import { ProjectLibraryMenu } from "../components/toolbar/ProjectLibraryMenu";
 import { LogoShareExports } from "../components/toolbar/LogoShareExports";
+import { APP_VERSION } from "../version";
 import { saveAndroidExportFile } from "./nativeDocuments";
 
 
@@ -177,7 +178,7 @@ export function StudioHeaderOffline({
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/40 bg-primary/10 font-serif text-xl font-bold text-primary">ش</div>
         <div className="min-w-0">
           <h1 className="truncate text-sm font-bold sm:text-base"><span className="sm:hidden">{tr("استوديو", "Studio")}</span><span className="hidden sm:inline">{tr("استوديو الشعارات", "Logo Studio")}</span></h1>
-          <p className="hidden text-[11px] text-muted-foreground sm:block">{tr("الخط العربي والرسم الفيكتور", "Arabic lettering & vector design")}</p>
+          <p className="hidden text-[11px] text-muted-foreground sm:block">{tr("الخط العربي والرسم الفيكتور", "Arabic lettering & vector design")} · v{APP_VERSION}</p>
         </div>
       </div>
       <button type="button" onClick={undo} disabled={!canUndo} aria-label={tr("تراجع", "Undo")}
