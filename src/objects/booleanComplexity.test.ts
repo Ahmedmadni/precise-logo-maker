@@ -16,8 +16,14 @@ describe("pathfinder complexity budget", () => {
         y: 20 * Math.sin(2 * Math.PI * i / 40000),
       })),
     });
-    expect(booleanGeometryChecked([dense(0),dense(100),dense(200)],"union"))
+    const shapes=[dense(0),dense(100),dense(200)];
+    const start=performance.now();
+    expect(booleanGeometryChecked(shapes,"union"))
       .toEqual({ok:false,reason:"complexity"});
+    // P19: rejection is a cheap raw-count pre-check, not a conversion of
+    // all 120k points, so it must stay far inside the default timeout
+    // even when the full suite runs in parallel.
+    expect(performance.now()-start).toBeLessThan(1000);
   });
 
   it("preserves ordinary compound holes within the supported output budget", () => {

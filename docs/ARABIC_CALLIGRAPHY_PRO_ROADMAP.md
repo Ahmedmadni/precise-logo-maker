@@ -346,7 +346,21 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   back-button verification (APK build is not a device test), predictive
   back gesture animation, and further splitting of the fontkit/vendor
   chunks.
-- Next: P19 — comprehensive tests and error handling.
+- P19 (comprehensive tests and error handling — first slice): implemented
+  on `feat/test-error-handling`. The known `booleanComplexity` timeout
+  under full-suite parallelism is fixed by performance, not by disabling
+  or raising the timeout: `booleanGeometryChecked` now rejects an
+  over-budget selection with a cheap raw point-count pre-check before
+  converting/validating every point (post-conversion budget check kept
+  for cubic flattening expansion), and the test asserts rejection stays
+  under 1 s. Locally the file's tests dropped from ~2.53 s to ~0.11 s.
+  Existing coverage audited and kept: undo/redo and history budget,
+  SVG/PNG/PDF export, project save/recovery/corrupt-file messages,
+  touch handle capture, zoom handling, Arabic shaping/unsupported
+  glyphs, and complex-geometry boolean/gap/outline cases. Explicitly
+  deferred, not claimed: real-device touch/pen test matrix and visual
+  regression screenshots.
+- Next: P20 — final release readiness review.
 
 ## P2 — Authentic composition tools
 

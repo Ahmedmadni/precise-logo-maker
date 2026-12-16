@@ -85,9 +85,25 @@ export type BooleanResult =
   | {ok:false;reason:"selection"|"invalid"|"holes"|"empty"|"complexity"};
 
 /** Each resulting polygon keeps its inner rings in one compound path. */
+/** Cheap raw point estimate so an over-budget selection is rejected
+ * before converting/validating every point (P19: the complexity test
+ * timed out under parallel load because rejection cost O(total points)
+ * of conversion work). Cubic flattening can still expand beyond this
+ * estimate, so the post-conversion budget check below remains. */
+function rawPointEstimate(g:Geometry):number{
+  switch(g.kind){
+    case "line":return 2;
+    case "circle":return circularSteps(g.radius,360);
+    case "arc":return circularSteps(g.radius,arcSweep(g));
+    case "path":return g.points.length+(g.holes??[]).reduce((sum,h)=>sum+h.length,0);
+  }
+}
+
 export function booleanGeometryChecked(shapes:Geometry[],op:BooleanOp):BooleanResult{
   if(shapes.length<2)return {ok:false,reason:"selection"};
   if(shapes.length>100)return {ok:false,reason:"complexity"};
+  if(shapes.reduce((sum,g)=>sum+rawPointEstimate(g),0)>MAX_TOTAL_POINTS)
+    return {ok:false,reason:"complexity"};
   const polys:Geom[]=[];
   let inputPoints=0;
   for(const shape of shapes){
