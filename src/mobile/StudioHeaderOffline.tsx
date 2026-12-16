@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Check, ChevronDown, Download, Eye, EyeOff, FilePlus2, FolderOpen,
   ImagePlus, Languages, Maximize2, Redo2, RotateCcw, Save, Settings2,
   Undo2, Moon, Sun, X,
 } from "lucide-react";
-import { downloadSvg, downloadPng, pngDimensions, hasExportLiveText, hasExportArtwork, exportFilename } from "../objects/export";
+import { downloadSvg, downloadPng, pngDimensions, hasExportLiveText, hasExportArtwork, exportFilename, resolveExportViewport, DEFAULT_CROP_PADDING } from "../objects/export";
 import { downloadProject, describeProjectError, serializeProject } from "../objects/project";
 import { recordRecent } from "../objects/projectLibrary";
 import { readReferenceImage } from "../objects/reference";
@@ -15,6 +15,7 @@ import { nativeDocumentsAvailable, saveAndroidProject, exportAndroidSvg, exportA
 import type { StudioAppearance } from "./studioAppearance";
 import { ProjectLibraryMenu } from "../components/toolbar/ProjectLibraryMenu";
 import { LogoShareExports } from "../components/toolbar/LogoShareExports";
+import { ExportCropControl } from "../components/toolbar/ExportCropControl";
 import { APP_VERSION } from "../version";
 import { saveAndroidExportFile } from "./nativeDocuments";
 
@@ -50,14 +51,21 @@ export function StudioHeaderOffline({
   const [menu, setMenu] = useState<Menu>(null);
   const [transparent, setTransparent] = useState(true);
   const [selectionOnly, setSelectionOnly] = useState(false);
+  const [cropToContent, setCropToContent] = useState(false);
+  const [cropPadding, setCropPadding] = useState(DEFAULT_CROP_PADDING);
   const selection = useStudio((s) => s.selection);
   const selectedLetteringId = useStudio((s) => s.selectedLetteringId);
   const glyphMultiIds = useStudio((s) => s.glyphMultiIds);
   const exportSelection = selectionOnly && (selection.length > 0 || selectedLetteringId || glyphMultiIds.length > 0)
     ? { objectIds: selection, letteringIds: [...glyphMultiIds, ...(selectedLetteringId ? [selectedLetteringId] : [])] }
     : undefined;
+  const exportOptions = { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}), cropToContent, cropPadding };
   const [pngSize, setPngSize] = useState(2048);
-  const selectedPngDimensions=pngDimensions(doc.artboard,pngSize);
+  const exportViewport = useMemo(() => {
+    try { return resolveExportViewport(doc, exportOptions); } catch { return doc.artboard; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, transparent, selectionOnly, selection, selectedLetteringId, glyphMultiIds, cropToContent, cropPadding]);
+  const selectedPngDimensions=pngDimensions(exportViewport,pngSize);
   const [busy, setBusy] = useState(false);
   const exporting=useRef(false);
   const [error, setError] = useState("");
@@ -117,9 +125,9 @@ export function StudioHeaderOffline({
       if(!hasExportArtwork(snapshot, exportSelection))throw new Error("No visible artwork");
       const filename = exportFilename(snapshot, "png", transparent ? `logo-${pngSize}-transparent` : `logo-${pngSize}`);
       if (nativeFiles) {
-        if (await exportAndroidPng(snapshot, pngSize, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) })) close();
+        if (await exportAndroidPng(snapshot, pngSize, filename, exportOptions)) close();
       } else {
-        await downloadPng(snapshot, pngSize, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) });
+        await downloadPng(snapshot, pngSize, filename, exportOptions);
         close();
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("تعذر تصدير PNG", "PNG export failed")); }
@@ -134,9 +142,9 @@ export function StudioHeaderOffline({
       if(!hasExportArtwork(snapshot, exportSelection))throw new Error("No visible artwork");
       const filename = exportFilename(snapshot, "svg", transparent ? "logo-transparent" : "logo");
       if (nativeFiles) {
-        if (await exportAndroidSvg(snapshot, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) })) close();
+        if (await exportAndroidSvg(snapshot, filename, exportOptions)) close();
       } else {
-        downloadSvg(snapshot, filename, { background: !transparent, ...(exportSelection ? { selection: exportSelection } : {}) });
+        downloadSvg(snapshot, filename, exportOptions);
         close();
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : tr("تعذر تصدير SVG", "SVG export failed")); }
@@ -280,6 +288,7 @@ export function StudioHeaderOffline({
                 {tr("تصدير التحديد فقط", "Export selection only")}
               </label>
             )}
+            <ExportCropControl lang={lang} cropToContent={cropToContent} cropPadding={cropPadding} onCropChange={setCropToContent} onPaddingChange={setCropPadding} />
             <button type="button" disabled={!hasExportArtwork(doc) || busy} onClick={() => void exportVector()}
               className="flex min-h-14 w-full items-center justify-between rounded-xl border border-primary/50 bg-primary/10 px-4 text-sm font-semibold disabled:opacity-40">
               <span>SVG <span className="block text-[11px] font-normal text-muted-foreground">{tr("فيكتور قابل للتكبير دون فقد دقة", "Scalable vector artwork")}</span></span>
@@ -289,7 +298,7 @@ export function StudioHeaderOffline({
               {tr("دقة صورة PNG", "PNG resolution")}
               <select value={pngSize} onChange={(e) => setPngSize(Number(e.target.value))}
                 className="min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm">
-                {[256,512,1024,2048,4096].map(size=>{const d=pngDimensions(doc.artboard,size);return <option value={size} key={size} disabled={!d}>{d?`${d.width} × ${d.height} px`:`${size} px — ${tr("يتجاوز الحد","Too large")}`}</option>;})}
+                {[256,512,1024,2048,4096].map(size=>{const d=pngDimensions(exportViewport,size);return <option value={size} key={size} disabled={!d}>{d?`${d.width} × ${d.height} px`:`${size} px — ${tr("يتجاوز الحد","Too large")}`}</option>;})}
               </select>
             </label>
             {!selectedPngDimensions&&<p className="text-xs text-destructive">{tr("اختر عرضًا أصغر؛ الحد الأقصى 4096 بكسل لكل ضلع.","Choose a smaller width; maximum 4096 px per edge.")}</p>}
@@ -299,7 +308,7 @@ export function StudioHeaderOffline({
               {busy ? tr("جار التصدير...", "Exporting...") : "PNG"}
               <Download className="h-5 w-5" />
             </button>
-            <LogoShareExports lang={lang} background={!transparent} disabled={busy} {...(nativeFiles ? { nativeSave: saveAndroidExportFile } : {})} />
+            <LogoShareExports lang={lang} background={!transparent} disabled={busy} selection={exportSelection} cropToContent={cropToContent} cropPadding={cropPadding} {...(nativeFiles ? { nativeSave: saveAndroidExportFile } : {})} />
           </div>}
           {error && <p className="mt-2 rounded-lg border border-destructive/50 p-2 text-xs text-destructive" role="alert">{error}</p>}
         </div>

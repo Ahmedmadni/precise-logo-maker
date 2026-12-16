@@ -1,6 +1,6 @@
 import { PDFDocument, PDFName } from "pdf-lib";
 import type { DocumentState } from "../store/studioStore";
-import type { ExportOptions } from "./export";
+import { resolveExportViewport, type ExportOptions } from "./export";
 import { geometryToExportPathData } from "./render";
 import {
   HARAKAT,
@@ -398,8 +398,12 @@ export function buildVectorPdfContent(
   page: { width: number; height: number },
 ): VectorPdfContent {
   const a = doc.artboard;
-  const scale = page.width / a.width;
-  const out: string[] = ["q", cm(scale, 0, 0, -scale, 0, page.height)];
+  const viewport = resolveExportViewport(doc, options);
+  const scale = page.width / viewport.width;
+  const out: string[] = [
+    "q",
+    cm(scale, 0, 0, -scale, -viewport.x * scale, page.height + viewport.y * scale),
+  ];
   const extGStates: ExtGStateSpec[] = [];
   let gsCounter = 0;
   const registerGs = (spec: Omit<ExtGStateSpec, "name">): string => {
@@ -442,7 +446,7 @@ export function buildVectorPdfContent(
 
   if (options.background) {
     const bg = parsePdfColor(a.background);
-    if (bg) paint(`0 0 ${num(a.width)} ${num(a.height)} re`, { fill: bg });
+    if (bg) paint(`${num(viewport.x)} ${num(viewport.y)} ${num(viewport.width)} ${num(viewport.height)} re`, { fill: bg });
   }
 
   for (const o of doc.objects) {
@@ -480,7 +484,7 @@ export function buildVectorPdfContent(
   const gapMaskName = (item: LetteringItem): string | undefined => {
     const gaps = validOverlapGaps(item, letteringItems);
     if (!gaps.length) return undefined;
-    const parts: string[] = ["q", "1 g", `0 0 ${num(a.width)} ${num(a.height)} re`, "f"];
+    const parts: string[] = ["q", "1 g", `${num(viewport.x)} ${num(viewport.y)} ${num(viewport.width)} ${num(viewport.height)} re`, "f"];
     for (const { gap, front } of gaps) {
       const units =
         Number.isFinite(front.unitsPerEm) && (front.unitsPerEm ?? 0) > 0 ? front.unitsPerEm! : 1000;
@@ -492,7 +496,10 @@ export function buildVectorPdfContent(
       parts.push(front.fillRule === "evenodd" ? "B*" : "B", "Q");
     }
     parts.push("Q");
-    return registerGs({ maskContent: parts.join("\n"), maskBBox: [0, 0, a.width, a.height] });
+    return registerGs({
+      maskContent: parts.join("\n"),
+      maskBBox: [viewport.x, viewport.y, viewport.x + viewport.width, viewport.y + viewport.height],
+    });
   };
 
   for (const item of ordered) {

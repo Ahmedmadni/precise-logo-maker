@@ -385,8 +385,9 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   by `src/objects/pdfVector.test.ts` and `src/objects/pdf.test.ts`
   (no image XObject for pure-vector designs, mask/opacity structure,
   selection, fallback). Explicitly not claimed: CMYK/print colour
-  management, embedded-font live text in PDF, crop-to-content bounds,
-  and real-device verification.
+  management, embedded-font live text in PDF, and real-device
+  verification. (Crop-to-content bounds were added after 1.0.0; see
+  below.)
 - Release 1.0.0 preparation (Ahmed's choice, preparation only — no
   publishing): official version 1.0.0 in package.json, in-app
   `src/version.ts` shown in the header, and Android
@@ -394,7 +395,21 @@ Manual creation from a blank canvas is the primary workflow; templates and AI su
   patch), guarded by `src/__tests__/version.test.ts`; Arabic release
   notes in `CHANGELOG.md`. Explicitly not done: Lovable publishing,
   GitHub Release, store submission, signed release APK (needs Ahmed's
-  production signing key), and real-device verification.
+  production signing key), and real-device verification. (Ahmed later
+  approved publishing: v1.0.0 is live on Lovable with a GitHub Release.)
+- Export crop-to-content (post-1.0.0, unreleased): shared web/mobile
+  «قصّ لحدود المحتوى» option with adjustable padding (default 8px) for
+  SVG/PNG/PDF (vector and raster), working with full and selection-only
+  export. Bounds come from actual artwork geometry — objects, glyphs,
+  harakat, ornaments, bridges, P09 outline bands and stroke widths
+  (conservative miter/square-cap expansion so nothing visible is
+  clipped); guides/hidden/unpainted items never contribute, and an
+  enabled background fills the cropped rectangle. Default artboard
+  export is unchanged; cropping empty artwork fails with a clear Arabic
+  message. Live text bounds are a conservative estimate (convert to
+  outlines for exact bounds). Covered by
+  `src/objects/exportCrop.test.ts`. Not published: no Lovable deploy or
+  new release without Ahmed's approval.
 
 ## P2 — Authentic composition tools
 
