@@ -216,7 +216,7 @@ export function StudioHeaderOffline({
         className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-foreground hover:bg-accent sm:inline-flex">
         {appearance === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
       </button>
-      <button type="button" aria-expanded={menu === "export"} onClick={() => open("export")}
+      <button type="button" data-studio-export aria-expanded={menu === "export"} onClick={() => open("export")}
         className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-bold text-primary-foreground">
         <Download className="h-4 w-4" /><span>{tr("تصدير", "Export")}</span><ChevronDown className="h-3.5 w-3.5" />
       </button>

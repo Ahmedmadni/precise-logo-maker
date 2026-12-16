@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { PanelRightOpen, X } from "lucide-react";
 import { App } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { ANDROID_EXIT_CONFIRM_MESSAGE, decideAndroidBack } from "./backNavigation";
@@ -8,8 +7,8 @@ import { SelectionQuickEdit } from "../components/canvas/SelectionQuickEdit";
 import { RightPanel } from "../components/panels/RightPanel";
 import { StatusBar } from "../components/panels/StatusBar";
 import { AutosaveStatus } from "../components/panels/AutosaveStatus";
-import { ToolRail } from "../components/toolbar/ToolRail";
-import { MobileToolDock } from "../components/toolbar/MobileToolDock";
+import { SimpleToolBar } from "../components/toolbar/SimpleToolBar";
+import type { SimpleAdvancedTab, SimplePanelSection } from "../components/toolbar/simpleToolbar";
 import { StudioHeaderOffline } from "./StudioHeaderOffline";
 import { MobileBrushControls } from "./MobileBrushControls";
 import { MobileNodeControls } from "./MobileNodeControls";
@@ -17,7 +16,7 @@ import { StudioEmptyGuide } from "../components/canvas/StudioEmptyGuide";
 import { useAutosave } from "../hooks/useAutosave";
 import {useCustomTypeface} from "../hooks/useCustomTypeface";
 import { useStudioShortcuts } from "../hooks/useStudioShortcuts";
-import { useLanguageBootstrap, useT } from "../i18n";
+import { useLanguageBootstrap } from "../i18n";
 import { useStudio } from "../store/studioStore";
 import { readStudioAppearance, saveStudioAppearance, type StudioAppearance } from "./studioAppearance";
 
@@ -29,19 +28,12 @@ function ClientOnly({ children }: { children: ReactNode; fallback?: ReactNode })
 
 export function OfflineStudioPage() {
   const [panelOpen, setPanelOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [advancedTab, setAdvancedTab] = useState<"Properties" | "Calligraphy" | "Cells" | "Objects" | "Grids" | "Snap" | "Precision" | "History">("Grids");
+  const setSection = useStudio((s) => s.setWorkspaceSection);
+  const openPanel = (section: SimplePanelSection, tab?: SimpleAdvancedTab) => { setSection(section); if (tab) setAdvancedTab(tab); setPanelOpen(true); };
   const [appearance, setAppearance] = useState<StudioAppearance>(readStudioAppearance);
   useEffect(() => saveStudioAppearance(appearance), [appearance]);
-  useEffect(()=>{
-    const query=window.matchMedia("(min-width: 900px) and (orientation: landscape), (min-width: 1200px)");
-    const sync=()=>{if(query.matches)setPanelOpen(false);};
-    sync();query.addEventListener("change",sync);
-    return ()=>query.removeEventListener("change",sync);
-  },[]);
-  const openProperties = () => {
-    if (window.matchMedia("(min-width: 900px) and (orientation: landscape), (min-width: 1200px)").matches) setInspectorOpen(true);
-    else setPanelOpen(true);
-  };
+  const openProperties = () => setPanelOpen(true);
   useEffect(() => {
     if (!panelOpen) return;
     const handleEscape = (event: KeyboardEvent) => {
@@ -117,79 +109,28 @@ export function OfflineStudioPage() {
         onProjectOpened={(hasKelk) => { if (hasKelk) openProperties(); }}
       />
       <ClientOnly fallback={null}><AutosaveStatus /></ClientOnly>
-      {/* At desktop sizes the inspector docks beside—not above—the canvas. */}
-      <div className="flex min-h-0 flex-1">
-        <div className="hidden min-h-0 shrink-0 sm:flex">
-          <ToolRail onOpenLettering={openProperties} />
-        </div>
-        <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          <button type="button" onClick={() => setInspectorOpen((shown) => !shown)}
-            aria-label={inspectorOpen ? "إخفاء لوحة الخصائص" : "إظهار لوحة الخصائص"}
-            aria-pressed={inspectorOpen} title="إظهار أو إخفاء خصائص التصميم"
-            className="absolute end-3 top-3 z-30 hidden h-11 w-11 items-center justify-center rounded-xl border border-border bg-card/95 text-foreground shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-primary [@media(min-width:900px)_and_(orientation:landscape)]:inline-flex min-[1200px]:inline-flex">
-            {inspectorOpen ? <X className="h-5 w-5" aria-hidden /> : <PanelRightOpen className="h-5 w-5" aria-hidden />}
-          </button>
-          <ClientOnly fallback={<div className="h-full w-full bg-background" />}>
-            <CanvasWithShortcuts />
-          </ClientOnly>
-          <StudioEmptyGuide openPanel={openProperties} />
-          <MobileBrushControls panelOpen={panelOpen} />
-          <MobileNodeControls panelOpen={panelOpen} />
-          <ClientOnly fallback={null}>
-            <SelectionQuickEdit panelOpen={panelOpen} openPanel={openProperties} />
-          </ClientOnly>
-          <ClientOnly fallback={null}>
-            <PanelToggle open={panelOpen} onToggle={() => setPanelOpen((v) => !v)} />
-          </ClientOnly>
-        </main>
-
-        {/* Mobile and tablet use a modal sheet; desktop uses a docked inspector. */}
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        <ClientOnly fallback={<div className="h-full w-full bg-background" />}>
+          <CanvasWithShortcuts />
+        </ClientOnly>
+        <StudioEmptyGuide openPanel={openProperties} />
+        <MobileBrushControls panelOpen={panelOpen} />
+        <MobileNodeControls panelOpen={panelOpen} />
+        <ClientOnly fallback={null}>
+          <SelectionQuickEdit panelOpen={panelOpen} openPanel={openProperties} />
+        </ClientOnly>
         {panelOpen && (
-          <div className="fixed inset-x-0 top-0 bottom-[calc(56px+max(env(safe-area-inset-bottom),4px))] z-40 sm:inset-0 [@media(min-width:900px)_and_(orientation:landscape)]:hidden min-[1200px]:hidden">
-            <button
-              type="button"
-              aria-label="إغلاق لوحة الأدوات"
-              className="absolute inset-0 bg-black/50"
-              onClick={() => setPanelOpen(false)}
-            />
-            <div role="dialog" aria-label="أدوات التصميم" className="absolute inset-x-0 bottom-0 h-[min(78dvh,45rem)] max-h-full overflow-hidden rounded-t-2xl border-t border-primary/30 bg-card shadow-2xl sm:inset-y-0 sm:start-auto sm:end-0 sm:h-auto sm:w-[min(23rem,90vw)] sm:rounded-none">
-              <RightPanel onClose={() => setPanelOpen(false)} />
+          <div className="absolute inset-0 z-40">
+            <button type="button" aria-label="إغلاق لوحة الأدوات" className="absolute inset-0 bg-black/40" onClick={() => setPanelOpen(false)} />
+            <div role="dialog" aria-label="أدوات التصميم" className="absolute inset-x-0 bottom-0 h-[min(78dvh,45rem)] overflow-hidden rounded-t-2xl border-t border-primary/30 bg-card shadow-2xl sm:inset-y-0 sm:start-auto sm:end-0 sm:h-auto sm:w-[min(24rem,90vw)] sm:rounded-none">
+              <RightPanel onClose={() => setPanelOpen(false)} advancedTab={advancedTab} onAdvancedTabChange={setAdvancedTab} />
             </div>
           </div>
         )}
-        {inspectorOpen && (
-          <div className="hidden min-h-0 h-full w-[clamp(15rem,26vw,23rem)] shrink-0 overflow-hidden [@media(min-width:900px)_and_(orientation:landscape)]:block min-[1200px]:block">
-            <RightPanel />
-          </div>
-        )}
-      </div>
-      <MobileToolDock openPanel={() => setPanelOpen(true)} closePanel={() => setPanelOpen(false)} panelOpen={panelOpen} />
+      </main>
+      <SimpleToolBar panelOpen={panelOpen} openPanel={openPanel} closePanel={() => setPanelOpen(false)} />
       <div className="hidden sm:block"><StatusBar /></div>
     </div>
-  );
-}
-
-/**
- * Canvas-first workflow shortcuts on narrow screens. The existing Android
- * properties sheet stays optional; node/anchor drag can start immediately.
- * All navigation state is ephemeral and does not alter .logo contents.
- */
-
-function PanelToggle({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const t = useT();
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={t("Panels")}
-      className="absolute top-3 end-3 z-30 hidden h-12 w-12 sm:inline-flex [@media(min-width:900px)_and_(orientation:landscape)]:hidden min-[1200px]:hidden items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg"
-    >
-      {open ? (
-        <X className="h-5 w-5" aria-hidden />
-      ) : (
-        <PanelRightOpen className="h-5 w-5" aria-hidden />
-      )}
-    </button>
   );
 }
 
