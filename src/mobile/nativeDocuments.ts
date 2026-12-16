@@ -16,21 +16,21 @@ export function nativeDocumentsAvailable(): boolean {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
 }
 function requireAndroid(): void {
-  if (!nativeDocumentsAvailable()) throw new Error("Android document picker is unavailable");
+  if (!nativeDocumentsAvailable()) throw new Error("منتقي ملفات أندرويد غير متاح على هذا الجهاز.");
 }
 async function blobToBase64(blob: Blob): Promise<string> {
   return await new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(reader.error ?? new Error("File encoding failed"));
-    reader.onabort = () => reject(reader.error ?? new Error("File encoding aborted"));
+    reader.onerror = () => reject(reader.error ?? new Error("تعذر تجهيز الملف للحفظ."));
+    reader.onabort = () => reject(reader.error ?? new Error("أُلغي تجهيز الملف للحفظ."));
     reader.onload = () => {
       if (typeof reader.result !== "string") {
-        reject(new Error("File encoding failed"));
+        reject(new Error("تعذر تجهيز الملف للحفظ."));
         return;
       }
       const offset = reader.result.indexOf(",");
       if (offset < 0) {
-        reject(new Error("Invalid encoded file"));
+        reject(new Error("تعذر تجهيز الملف للحفظ."));
         return;
       }
       resolve(reader.result.slice(offset + 1));
@@ -40,11 +40,11 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 async function saveBlob(blob: Blob, filename: string, mimeType: string): Promise<boolean> {
   requireAndroid();
-  if (mimeType === "application/json" && blob.size > 24 * 1024 * 1024) throw new Error("Project exceeds 24 MiB reopen limit");
-  if (blob.size > 32 * 1024 * 1024) throw new Error("File exceeds 32 MiB Android export limit");
+  if (mimeType === "application/json" && blob.size > 24 * 1024 * 1024) throw new Error("حجم المشروع أكبر من حد إعادة الفتح (24 ميجابايت)؛ قلّل الصور المرجعية ثم حاول مجددًا.");
+  if (blob.size > 32 * 1024 * 1024) throw new Error("حجم الملف أكبر من حد التصدير على أندرويد (32 ميجابايت).");
   const response = await documents.saveFile({ filename, mimeType, base64: await blobToBase64(blob) });
   if (response.cancelled) return false;
-  if (!response.saved) throw new Error("Android did not confirm the save");
+  if (!response.saved) throw new Error("لم يؤكد أندرويد إتمام الحفظ؛ لم يُحفظ الملف.");
   return true;
 }
 export async function saveAndroidProject(doc: DocumentState): Promise<boolean> {
@@ -52,7 +52,7 @@ export async function saveAndroidProject(doc: DocumentState): Promise<boolean> {
 }
 /** Save prepared PDF or editable project through the same Android document picker. */
 export async function saveAndroidExportFile(file: File): Promise<boolean> {
-  if (file.type !== "application/pdf" && file.type !== "application/json") throw new Error("Unsupported export file type");
+  if (file.type !== "application/pdf" && file.type !== "application/json") throw new Error("نوع ملف التصدير غير مدعوم.");
   return saveBlob(file, file.name, file.type);
 }
 export async function exportAndroidSvg(doc: DocumentState, filename: string, options: ExportOptions): Promise<boolean> {
@@ -65,7 +65,7 @@ export async function openAndroidProject(): Promise<DocumentState | null> {
   requireAndroid();
   const result = await documents.openProject();
   if (result.cancelled) return null;
-  if (typeof result.content !== "string") throw new Error("Android returned no project data");
+  if (typeof result.content !== "string") throw new Error("لم يُرجع أندرويد بيانات المشروع؛ لم يتغير عملك الحالي.");
   const doc = parseProject(result.content);
   if (!doc) throw new Error(describeProjectError(result.content)?.ar ?? "ملف المشروع غير صالح؛ لم يتغير عملك الحالي.");
   return doc;
