@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SIMPLE_DEFAULTS, SIMPLE_TOOLS } from "../simpleToolbar";
+import {
+  MORE_SHEET_ACTIONS,
+  SIMPLE_DEFAULTS,
+  SIMPLE_TOOLS,
+  shouldShowHint,
+} from "../simpleToolbar";
 import { useStudio } from "../../../store/studioStore";
 
 describe("simple canvas-first toolbar", () => {
@@ -18,19 +23,14 @@ describe("simple canvas-first toolbar", () => {
     expect(state.doc.grids.some((grid) => grid.visible)).toBe(true);
   });
 
-  it("has the compact Arabic icons Ahmed asked for, in order", () => {
+  it("keeps only the six essentials on the main bar, in order", () => {
     expect(SIMPLE_TOOLS.map((tool) => tool.label)).toEqual([
       "رسم",
       "خلايا",
-      "شبكة",
       "كتابة",
+      "شبكة",
       "تحديد",
-      "أشكال",
-      "طبقات",
       "المزيد",
-      "تصدير",
-      "تراجع",
-      "إعادة",
     ]);
   });
 
@@ -42,12 +42,60 @@ describe("simple canvas-first toolbar", () => {
     }
   });
 
-  it("writing opens the text panel; grid opens grid settings", () => {
+  it("writing opens the text panel; grid and more open small sheets", () => {
     expect(SIMPLE_TOOLS.find((t) => t.id === "text")?.section).toBe("text");
-    const grid = SIMPLE_TOOLS.find((t) => t.id === "grid")!;
-    expect(grid.section).toBe("advanced");
-    expect(grid.tab).toBe("Grids");
-    expect(SIMPLE_TOOLS.find((t) => t.id === "layers")?.section).toBe("layers");
-    expect(SIMPLE_TOOLS.find((t) => t.id === "export")?.exportMenu).toBe(true);
+    expect(SIMPLE_TOOLS.find((t) => t.id === "grid")?.gridSheet).toBe(true);
+    expect(SIMPLE_TOOLS.find((t) => t.id === "more")?.moreSheet).toBe(true);
+  });
+
+  it("everything that left the bar stays one tap inside المزيد", () => {
+    expect(MORE_SHEET_ACTIONS.map((action) => action.label)).toEqual([
+      "أشكال",
+      "طبقات",
+      "تصدير",
+      "تراجع",
+      "إعادة",
+      "مساعدة",
+      "كل الأدوات",
+    ]);
+    expect(MORE_SHEET_ACTIONS.find((a) => a.id === "shapes")?.section).toBe("draw");
+    expect(MORE_SHEET_ACTIONS.find((a) => a.id === "layers")?.section).toBe("layers");
+    expect(MORE_SHEET_ACTIONS.find((a) => a.id === "export")?.exportMenu).toBe(true);
+    expect(MORE_SHEET_ACTIONS.find((a) => a.id === "help")?.help).toBe(true);
+  });
+
+  it("shows the first-visit hint once only", () => {
+    expect(shouldShowHint(null)).toBe(true);
+    expect(shouldShowHint("1")).toBe(false);
+  });
+
+  it("grid presets apply through the store as one undoable step", () => {
+    const state = useStudio.getState();
+    const pastBefore = state.past.length;
+    state.applyGridPreset("circular");
+    const after = useStudio.getState();
+    expect(after.showGrids).toBe(true);
+    expect(
+      after.doc.grids
+        .filter((g) => g.visible)
+        .map((g) => g.kind)
+        .sort(),
+    ).toEqual(["concentric", "radial"]);
+    expect(after.past.length).toBe(pastBefore + 1);
+    after.applyGridPreset("none");
+    expect(useStudio.getState().showGrids).toBe(false);
+    useStudio.getState().undo();
+    useStudio.getState().applyGridPreset("square");
+    expect(useStudio.getState().showGrids).toBe(true);
+  });
+
+  it("brush eraser mode clears when switching tools", () => {
+    const state = useStudio.getState();
+    state.setTool("brush");
+    state.setBrushEraser(true);
+    expect(useStudio.getState().brushEraser).toBe(true);
+    useStudio.getState().setTool("cell");
+    expect(useStudio.getState().brushEraser).toBe(false);
+    useStudio.getState().setTool("brush");
   });
 });
