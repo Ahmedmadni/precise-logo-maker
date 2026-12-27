@@ -12,6 +12,8 @@ export const RECENTS_KEY = "logo-grid-studio:recents";
 export const VERSIONS_KEY = "logo-grid-studio:versions";
 export const MAX_RECENTS = 8;
 export const MAX_VERSIONS = 12;
+/** Two rapid activations of the same unchanged save action are one snapshot. */
+const VERSION_REPEAT_WINDOW_MS = 1000;
 /** Per-list payload budget in characters, well under typical quotas. */
 export const MAX_LIBRARY_CHARS = 2_500_000;
 
@@ -152,15 +154,27 @@ export const saveVersion = (
   storage: LibraryStorage | null = defaultStorage(),
   now = Date.now(),
 ): LibraryResult => {
-  if (!parseProject(payload)) return { ok: false, reason: "invalid" };
+  const document = parseProject(payload);
+  if (!document) return { ok: false, reason: "invalid" };
+  const clean = cleanProjectName(name) || "تصميم بدون اسم";
+  const versions = listVersions(storage);
+  const latest = versions[0];
+  // serializeProject stamps each invocation with a new savedAt, so compare
+  // the validated document rather than the raw envelope. A double tap must
+  // not evict a distinct older version from the capped recovery history.
+  const elapsed = latest ? now - Date.parse(latest.savedAt) : Infinity;
+  if (latest && latest.name === clean && elapsed >= 0 && elapsed <= VERSION_REPEAT_WINDOW_MS &&
+      JSON.stringify(parseProject(latest.payload)) === JSON.stringify(document)) {
+    return { ok: true, entries: versions };
+  }
   const entry: VersionEntry = {
     id: nextId(now),
-    name: cleanProjectName(name) || "تصميم بدون اسم",
+    name: clean,
     label: cleanProjectName(label) || "إصدار محفوظ",
     savedAt: new Date(now).toISOString(),
     payload,
   };
-  return writeList(VERSIONS_KEY, [entry, ...listVersions(storage)], MAX_VERSIONS, storage);
+  return writeList(VERSIONS_KEY, [entry, ...versions], MAX_VERSIONS, storage);
 };
 
 export const removeRecent = (
