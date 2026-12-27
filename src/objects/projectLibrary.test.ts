@@ -6,6 +6,7 @@ import {
   listVersions,
   MAX_LIBRARY_CHARS,
   MAX_RECENTS,
+  MAX_VERSIONS,
   projectFilename,
   recordRecent,
   removeRecent,
@@ -67,6 +68,46 @@ describe("P15 project library", () => {
     expect(versions[0]!).toMatchObject({ name: "شعار", label: "قبل التعديل" });
     removeVersion(versions[0]!.id, storage);
     expect(listVersions(storage)).toEqual([]);
+  });
+
+  it("coalesces a rapid duplicate version without evicting an older distinct snapshot", () => {
+    const storage = memoryStorage();
+    const original = serializeProject({ ...doc, artboard: { ...doc.artboard, width: 101 } });
+    saveVersion("شعار", "first", original, storage, 1000);
+    const oldest = listVersions(storage)[0]!;
+    for (let i = 1; i < MAX_VERSIONS - 1; i++) {
+      const distinct = serializeProject({ ...doc, artboard: { ...doc.artboard, width: 101 + i } });
+      expect(saveVersion("شعار", `version-${i}`, distinct, storage, 1000 + i * 2000).ok).toBe(true);
+    }
+    expect(listVersions(storage)).toHaveLength(MAX_VERSIONS - 1);
+    const finalDoc = { ...doc, artboard: { ...doc.artboard, width: 200 } };
+    const firstPayload = serializeProject(finalDoc);
+    const secondPayload = JSON.stringify({ ...JSON.parse(firstPayload), savedAt: "2026-12-27T07:00:01.001Z" });
+    expect(saveVersion("شعار", "10:00", firstPayload, storage, 60000).ok).toBe(true);
+    const saved = listVersions(storage)[0]!;
+    expect(saveVersion("شعار", "10:01", secondPayload, storage, 60050).ok).toBe(true);
+    const versions = listVersions(storage);
+    expect(versions).toHaveLength(MAX_VERSIONS);
+    expect(versions[0]).toEqual(saved);
+    expect(versions.at(-1)).toEqual(oldest);
+    expect(new Set(versions.map(v => JSON.stringify(parseProject(v.payload)))).size).toBe(MAX_VERSIONS);
+  });
+
+  it("does not suppress a different drawing or different project name within the retry window", () => {
+    const storage = memoryStorage();
+    const changed = serializeProject({ ...doc, artboard: { ...doc.artboard, width: 201 } });
+    expect(saveVersion("شعار", "first", payload, storage, 1000).ok).toBe(true);
+    expect(saveVersion("شعار", "changed", changed, storage, 1050).ok).toBe(true);
+    expect(saveVersion("مشروع مختلف", "other", changed, storage, 1100).ok).toBe(true);
+    expect(listVersions(storage)).toHaveLength(3);
+  });
+
+  it("allows a deliberate later save of identical content and does not coalesce a backwards clock", () => {
+    const storage = memoryStorage();
+    saveVersion("شعار", "first", payload, storage, 1000);
+    saveVersion("شعار", "later", payload, storage, 3000);
+    saveVersion("شعار", "backward-clock", payload, storage, 2000);
+    expect(listVersions(storage).map(v => v.label)).toEqual(["backward-clock", "later", "first"]);
   });
 
   it("duplicates a recent without touching the original and removes entries", () => {
