@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Buffer } from "node:buffer";
 import type { DocumentState } from "../store/studioStore";
-import { exportAndroidPng, exportAndroidSvg, openAndroidProject, openAndroidReferenceImage, saveAndroidProject, saveAndroidExportFile } from "./nativeDocuments";
+import { exportAndroidPng, exportAndroidSvg, openAndroidProject, openAndroidReferenceImage, saveAndroidProject, saveAndroidExportFile, androidDocumentFilename } from "./nativeDocuments";
 
 const bridge = vi.hoisted(() => ({
   saveFile: vi.fn(),
@@ -114,6 +114,14 @@ describe("Android document bridge", () => {
     expect(await saveAndroidExportFile(file)).toBe(false);
   });
 
+  it("passes the Arabic PDF and project filenames through the same native save call", async () => {
+    bridge.saveFile.mockResolvedValue({ saved: true });
+    expect(await saveAndroidExportFile(new File(["%PDF-1.7"], "شعار الشركة.pdf", {type:"application/pdf"}))).toBe(true);
+    expect(await saveAndroidProject({...doc(),name:"مشروع عربي"})).toBe(true);
+    expect(bridge.saveFile.mock.calls[0]?.[0]).toMatchObject({filename:"شعار الشركة.pdf",mimeType:"application/pdf"});
+    expect(bridge.saveFile.mock.calls[1]?.[0]).toMatchObject({filename:"مشروع عربي.logo",mimeType:"application/json"});
+  });
+
   it("exports PNG using the shared rasterizer and reports picker cancellation", async () => {
     bridge.saveFile.mockResolvedValue({ cancelled: true });
     expect(await exportAndroidPng(doc(), 2048, "brand.png", { background: false })).toBe(false);
@@ -166,5 +174,22 @@ describe("Android document bridge", () => {
     await expect(openAndroidProject()).rejects.toThrow("غير متاح");
     expect(bridge.saveFile).not.toHaveBeenCalled();
     expect(bridge.openProject).not.toHaveBeenCalled();
+  });
+});
+
+describe("Android picker title contract", () => {
+  it("preserves Arabic names and the correct file extension", () => {
+    expect(androidDocumentFilename("شعار الشركة.pdf", "application/pdf")).toBe("شعار الشركة.pdf");
+    expect(androidDocumentFilename("تصميم عربي.logo", "application/json")).toBe("تصميم عربي.logo");
+  });
+  it("removes path separators, directional controls and hidden title prefixes", () => {
+    expect(androidDocumentFilename("../شعار\u202E.pdf", "application/pdf")).toBe("-شعار-.pdf");
+    expect(androidDocumentFilename(".logo", "application/json")).toBe("design.logo");
+  });
+  it("keeps the extension and bounds long titles", () => {
+    const name = androidDocumentFilename("ش".repeat(120) + ".pdf", "application/pdf");
+    expect(name.length).toBe(100);
+    expect(name.endsWith(".pdf")).toBe(true);
+    expect(() => androidDocumentFilename("data.exe", "application/octet-stream")).toThrow("نوع ملف التصدير غير مدعوم");
   });
 });

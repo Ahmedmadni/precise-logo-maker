@@ -11,7 +11,8 @@ const directory = resolve("android/app/src/main/java", ...appId.split("."));
 const mainFile = resolve(directory, "MainActivity.java");
 const pluginFile = resolve(directory, "NativeDocumentsPlugin.java");
 const source = resolve("native-android/NativeDocumentsPlugin.java");
-if (!existsSync(mainFile) || !existsSync(source)) {
+const policy = resolve("native-android/NativeDocumentPolicy.java");
+if (!existsSync(mainFile) || !existsSync(source) || !existsSync(policy)) {
   throw new Error("Run 'bunx cap add android' before installing NativeDocuments");
 }
 const original = readFileSync(mainFile, "utf8");
@@ -33,4 +34,5 @@ if (!original.includes("registerPlugin(NativeDocumentsPlugin.class)")) {
 }
 mkdirSync(dirname(pluginFile), { recursive: true });
 copyFileSync(source, pluginFile);
+copyFileSync(policy, resolve(directory, "NativeDocumentPolicy.java"));
 console.log("Installed NativeDocuments SAF plugin");
