@@ -19,18 +19,15 @@ import java.nio.charset.StandardCharsets;
 /** Android Storage Access Framework: no broad storage permission required. */
 @CapacitorPlugin(name = "NativeDocuments")
 public class NativeDocumentsPlugin extends Plugin {
-    private static final int MAX_SAVE_BYTES = 32 * 1024 * 1024;
-    private static final int MAX_OPEN_BYTES = 24 * 1024 * 1024;
+    private static final int MAX_OPEN_BYTES = NativeDocumentPolicy.MAX_OPEN_BYTES;
 
     @PluginMethod
     public void saveFile(PluginCall call) {
         String filename = call.getString("filename");
         String mimeType = call.getString("mimeType");
         String base64 = call.getString("base64");
-        if (filename == null || !filename.matches("[a-zA-Z0-9._-]{1,100}")
-                || mimeType == null || !(mimeType.equals("image/png")
-                    || mimeType.equals("image/svg+xml") || mimeType.equals("application/json"))
-                || base64 == null || base64.length() > (((("application/json".equals(mimeType) ? MAX_OPEN_BYTES : MAX_SAVE_BYTES) * 4L) / 3L) + 16L)) {
+        if (!NativeDocumentPolicy.validFilename(filename, mimeType) || base64 == null ||
+                !NativeDocumentPolicy.validEncodedLength(mimeType, base64.length())) {
             call.reject("Invalid filename, MIME type or file size");
             return;
         }
@@ -53,12 +50,8 @@ public class NativeDocumentsPlugin extends Plugin {
         }
         try {
             byte[] bytes = Base64.decode(call.getString("base64"), Base64.DEFAULT);
-            if ("application/json".equals(call.getString("mimeType")) && bytes.length > MAX_OPEN_BYTES) {
-                call.reject("Project exceeds 24 MiB reopen limit");
-                return;
-            }
-            if (bytes.length > MAX_SAVE_BYTES) {
-                call.reject("File exceeds 32 MiB limit");
+            if (!NativeDocumentPolicy.validDecodedLength(call.getString("mimeType"), bytes.length)) {
+                call.reject("File is empty, unsupported or exceeds its size limit");
                 return;
             }
             Uri uri = result.getData().getData();

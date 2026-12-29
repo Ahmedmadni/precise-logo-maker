@@ -58,6 +58,12 @@ jobs:
             android/**/gradle.properties
       # GitHub's 2026 Ubuntu runner already includes the Android command-line SDK.
       # Avoid setup-android@v3: it invokes the removed 'sdkmanager tools' package.
+      - name: Test Java native document policy
+        run: |
+          OUT="$RUNNER_TEMP/logo-document-policy"
+          mkdir -p "$OUT"
+          javac -encoding UTF-8 -d "$OUT" native-android/NativeDocumentPolicy.java native-android/tests/NativeDocumentPolicyTest.java
+          java -cp "$OUT" app.lovable.logogridstudio.NativeDocumentPolicyTest
       - name: Ensure Android compile SDK is installed
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
@@ -79,6 +85,8 @@ jobs:
         run: |
           grep -q "registerPlugin(NativeDocumentsPlugin.class)" android/app/src/main/java/app/lovable/logogridstudio/MainActivity.java
           test -s android/app/src/main/java/app/lovable/logogridstudio/NativeDocumentsPlugin.java
+          cmp native-android/NativeDocumentsPlugin.java android/app/src/main/java/app/lovable/logogridstudio/NativeDocumentsPlugin.java
+          cmp native-android/NativeDocumentPolicy.java android/app/src/main/java/app/lovable/logogridstudio/NativeDocumentPolicy.java
       - name: Synchronize Android project
         run: bunx cap sync android
       - name: Assemble unsigned-for-distribution debug APK
@@ -105,6 +113,17 @@ jobs:
                   assert hashlib.sha256(archive.read(name)).digest() == hashlib.sha256(file.read_bytes()).digest(), f"APK asset mismatch: {name}"
           print(f"Verified {len(files)} packaged offline assets")
           PY
+      - name: Verify actual APK identity, version and signature
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$TOOLS/apksigner" verify "$APK"
+          BADGING=$("$TOOLS/aapt" dump badging "$APK")
+          VERSION=$(node -p 'require("./package.json").version')
+          CODE=$(node -p 'require("./package.json").version.split(".").reduce((n,v)=>n*100+Number(v),0)')
+          grep -F "name='app.lovable.logogridstudio'" <<< "$BADGING"
+          grep -F "versionName='$VERSION'" <<< "$BADGING"
+          grep -F "versionCode='$CODE'" <<< "$BADGING"
       - name: Upload installable debug APK for device verification
         uses: actions/upload-artifact@v4
         with:

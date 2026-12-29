@@ -38,17 +38,31 @@ async function blobToBase64(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+/** Keep Arabic letters and spaces; remove unsafe filesystem/picker title characters. */
+export function androidDocumentFilename(filename: string, mimeType: string): string {
+  const ext = new Map([
+    ["image/png", ".png"],
+    ["image/svg+xml", ".svg"],
+    ["application/pdf", ".pdf"],
+    ["application/json", ".logo"],
+  ]).get(mimeType);
+  if (!ext) throw new Error("نوع ملف التصدير غير مدعوم.");
+  const candidate = filename.toLowerCase().endsWith(ext) ? filename.slice(0, -ext.length) : filename;
+  const stem = candidate.normalize("NFC").replace(/[^\p{L}\p{M}\p{N} ._-]/gu, "-")
+    .slice(0, 100 - ext.length).replace(/[\uD800-\uDBFF]$/, "").replace(/^[ .]+|[ .]+$/g, "");
+  return `${stem || "design"}${ext}`;
+}
 async function saveBlob(blob: Blob, filename: string, mimeType: string): Promise<boolean> {
   requireAndroid();
   if (mimeType === "application/json" && blob.size > 24 * 1024 * 1024) throw new Error("حجم المشروع أكبر من حد إعادة الفتح (24 ميجابايت)؛ قلّل الصور المرجعية ثم حاول مجددًا.");
   if (blob.size > 32 * 1024 * 1024) throw new Error("حجم الملف أكبر من حد التصدير على أندرويد (32 ميجابايت).");
-  const response = await documents.saveFile({ filename, mimeType, base64: await blobToBase64(blob) });
+  const response = await documents.saveFile({ filename: androidDocumentFilename(filename, mimeType), mimeType, base64: await blobToBase64(blob) });
   if (response.cancelled) return false;
   if (!response.saved) throw new Error("لم يؤكد أندرويد إتمام الحفظ؛ لم يُحفظ الملف.");
   return true;
 }
 export async function saveAndroidProject(doc: DocumentState): Promise<boolean> {
-  return saveBlob(new Blob([serializeProject(doc)], { type: "application/json" }), doc.name ? `${doc.name.replace(/[\\/:*?"<>|]/g, "-")}.logo` : "design.logo", "application/json");
+  return saveBlob(new Blob([serializeProject(doc)], { type: "application/json" }), doc.name ? `${doc.name}.logo` : "design.logo", "application/json");
 }
 /** Save prepared PDF or editable project through the same Android document picker. */
 export async function saveAndroidExportFile(file: File): Promise<boolean> {
